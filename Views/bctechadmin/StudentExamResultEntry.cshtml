@@ -1,0 +1,375 @@
+@{
+    ViewBag.Title = "Students Exam Result Manage";
+    Layout = "~/Views/bctechadmin/LayoutAdmin.cshtml";
+    ViewData["ParentMenu"] = "Student Exam";
+    ViewData["PageTitle"] = "Students Exam Result Manage";
+
+    var initialScheduleExamId = ViewBag.ScheduleExamId
+        ?? ViewContext.RouteData.Values["id"]
+        ?? Request.QueryString["id"]
+        ?? "";
+}
+
+<style>
+    #tblExamSummary,
+    #tblStudentMarks {
+        table-layout: auto !important;
+        width: 100% !important;
+    }
+
+        #tblExamSummary th,
+        #tblExamSummary td,
+        #tblStudentMarks th,
+        #tblStudentMarks td {
+            white-space: nowrap !important;
+            overflow: visible !important;
+            text-overflow: clip !important;
+            max-width: none !important;
+            width: auto !important;
+            vertical-align: middle !important;
+            padding: 10px 14px !important;
+        }
+
+            #tblStudentMarks th.col-student-name,
+            #tblStudentMarks td.col-student-name {
+                min-width: 220px !important;
+                text-align: left !important;
+            }
+
+            #tblStudentMarks td.practical-files-cell {
+                white-space: normal !important;
+                min-width: 180px !important;
+            }
+
+    .practical-file-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 5px 12px;
+        font-size: 12px;
+        font-weight: 500;
+        border-radius: 6px;
+        white-space: nowrap;
+        text-decoration: none;
+    }
+
+    .practical-mark-input {
+        width: 90px !important;
+        text-align: center;
+        font-weight: 600;
+    }
+</style>
+
+<input type="hidden" id="hfScheduleExamId" value="@initialScheduleExamId" />
+
+<div class="card bg-white rounded-10 border border-white mb-4">
+    <div class="p-20">
+
+        <!-- Exam Header Summary Table -->
+        <div class="table-responsive mb-4">
+            <table class="table table-bordered align-middle text-center mb-0" id="tblExamSummary">
+                <thead class="bg-light text-secondary fs-13">
+                    <tr>
+                        <th>Exam Date</th>
+                        <th>Exam Course</th>
+                        <th>No. Of Ques.</th>
+                        <th>Exam Time</th>
+                        <th>Exam Marks</th>
+                        <th>Practical Exam Time</th>
+                        <th>Theory Exam Time</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr class="fw-semibold text-dark fs-13">
+                        <td id="tdExamDate">-</td>
+                        <td id="tdExamCourse">-</td>
+                        <td id="tdNoOfQuestion">-</td>
+                        <td id="tdExamTime">-</td>
+                        <td id="tdExamMarks">-</td>
+                        <td id="tdPracticalTime">-</td>
+                        <td id="tdTheoryTime">-</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <hr class="my-4" style="border-top: 1px dashed #ccc;" />
+
+        <!-- Student Marks Entry Form -->
+        <form id="frmStudentExamResult" onsubmit="return false;">
+            <div class="table-responsive mb-4">
+                <table class="table table-hover table-bordered align-middle mb-0" id="tblStudentMarks">
+                    <thead class="bg-light text-secondary fs-13">
+                        <tr>
+                            <th rowspan="2" class="text-center">#</th>
+                            <th rowspan="2" class="col-student-name">Student Name</th>
+                            <th rowspan="2" class="text-center">Enrollment No</th>
+                            <th colspan="5" class="text-center">Theory Exam Marks</th>
+                            <th rowspan="2" class="text-center">Practical File</th>
+                            <th rowspan="2" class="text-center">Practical<br />Exam Marks</th>
+                        </tr>
+                        <tr class="text-center">
+                            <th>Attempt</th>
+                            <th>Not Attempt</th>
+                            <th>Correct</th>
+                            <th>Wrong</th>
+                            <th>Total Marks</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tblStudentMarksBody">
+                        <!-- Dynamic Rows -->
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="d-flex justify-content-end gap-2">
+                <a href="/bctechadmin/StudentsExamResult" class="btn btn-danger">
+                    <i class="ri-arrow-left-line"></i> Back
+                </a>
+                <button type="button" id="btnSaveMarks" class="btn btn-success text-white">
+                    <i class="ri-check-line"></i> Save Exam Marks
+                </button>
+            </div>
+        </form>
+
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        var studentPracticalFilesMap = {};
+
+        $(document).ready(function () {
+            var scheduleExamId = $("#hfScheduleExamId").val() || new URLSearchParams(window.location.search).get("id");
+
+            if (!scheduleExamId) {
+                var pathParts = window.location.pathname.split("/").filter(Boolean);
+                var lastSegment = pathParts[pathParts.length - 1];
+                if (/^\d+$/.test(lastSegment)) {
+                    scheduleExamId = lastSegment;
+                }
+            }
+
+            if (scheduleExamId && parseInt(scheduleExamId, 10) > 0) {
+                $("#hfScheduleExamId").val(scheduleExamId);
+                LoadStudentExamResultEntry(scheduleExamId);
+            } else {
+                toastr.error("Invalid Schedule Exam ID.");
+                setTimeout(function () {
+                    window.location.href = "/bctechadmin/StudentExamResultView";
+                }, 1500);
+            }
+
+            $("#btnSaveMarks").on("click", function () {
+                SaveStudentExamMarks();
+            });
+        });
+
+        function LoadStudentExamResultEntry(scheduleExamId) {
+            $.ajax({
+                type: "GET",
+                url: "/bctechadmin/GetStudentExamResultEntryData",
+                data: { scheduleExamId: scheduleExamId },
+                dataType: "json",
+                beforeSend: function () {
+                    $("#tblStudentMarksBody").html(
+                        "<tr><td colspan='10' class='text-center py-4'>" +
+                        "<div class='spinner-border spinner-border-sm text-primary' role='status'></div>" +
+                        "</td></tr>"
+                    );
+                },
+                success: function (res) {
+                    if (res && res.Status) {
+                        if (res.Header) {
+                            $("#tdExamDate").text(res.Header.ExamScheduleDate || "-");
+                            $("#tdExamCourse").text(res.Header.CourseTitle || "-");
+                            $("#tdNoOfQuestion").text(res.Header.NoOfQuestion || "0");
+                            $("#tdExamTime").text((res.Header.ExamTime || "0") + " Min.");
+                            $("#tdExamMarks").text(res.Header.ExamTotalMarks || "0");
+                            $("#tdPracticalTime").text(res.Header.PracticalExamTime || "-");
+                            $("#tdTheoryTime").text(res.Header.TheoryExamTime || "-");
+                        }
+
+                        var html = "";
+                        var students = res.Students || [];
+                        studentPracticalFilesMap = {};
+
+                        if (students.length > 0) {
+                            $.each(students, function (i, item) {
+                                var srNo = i + 1;
+                                html += "<tr class='student-mark-row' " +
+                                    "data-student-id='" + item.StudentID + "' " +
+                                    "data-exam-id='" + item.ExamID + "' " +
+                                    "data-theory-mark='" + (item.TheoryExamMark ?? 0) + "'>";
+
+                                html += "<td class='text-center fw-bold text-muted fs-13'>" + srNo + "</td>";
+                                html += "<td class='fw-bold text-dark fs-13 col-student-name'>" + escapeHtml(item.StudentFullName || "-") + "</td>";
+                                html += "<td class='text-center text-secondary fs-13'>" + escapeHtml(item.StudentStringEnNo || "-") + "</td>";
+                                html += "<td class='text-center text-secondary fs-13'>" + (item.AttemptQuestion ?? 0) + "</td>";
+                                html += "<td class='text-center text-secondary fs-13'>" + (item.NotAttemptQuestion ?? 0) + "</td>";
+                                html += "<td class='text-center text-secondary fs-13'>" + (item.CorrectAnswer ?? 0) + "</td>";
+                                html += "<td class='text-center text-secondary fs-13'>" + (item.WrongAnswer ?? 0) + "</td>";
+                                html += "<td class='text-center fw-bold text-dark fs-13'>" + (item.TheoryExamMark ?? 0) + "</td>";
+
+                                // Single Folder Download for All Practical Files
+                                html += "<td class='text-center practical-files-cell'>";
+                                var files = item.PracticalFiles || [];
+                                if (files.length > 0) {
+                                    var enNo = item.StudentStringEnNo || ("Student_" + item.StudentID);
+                                    studentPracticalFilesMap[i] = {
+                                        EnrollmentNo: enNo,
+                                        Files: files
+                                    };
+
+                                    html += "<button type='button' " +
+                                        "onclick='DownloadAllPracticalFiles(event, " + i + ")' " +
+                                        "class='btn btn-sm btn-outline-primary practical-file-chip' " +
+                                        "title='Download all " + files.length + " files in " + escapeHtml(enNo) + " folder'>" +
+                                        "<i class='ri-folder-download-line'></i> Download All (" + files.length + ")" +
+                                        "</button>";
+                                } else {
+                                    html += "<span class='badge bg-light text-secondary fw-normal'>No File</span>";
+                                }
+                                html += "</td>";
+
+                                html += "<td class='text-center'>";
+                                html += "<input type='tel' class='form-control form-control-sm mx-auto practical-mark-input' " +
+                                    "value='" + (item.PracticalExamMark ?? 0) + "' " +
+                                    "placeholder='0' maxlength='3' required " +
+                                    "onkeypress='return event.charCode >= 48 && event.charCode <= 57' " +
+                                    "oninput='this.value = this.value.replace(/[^0-9]/g, \"\")' />";
+                                html += "</td>";
+
+                                html += "</tr>";
+                            });
+
+                            $("#tblStudentMarksBody").html(html);
+                        } else {
+                            $("#tblStudentMarksBody").html(
+                                "<tr><td colspan='10' class='text-center text-muted py-4'>No students found for this scheduled exam.</td></tr>"
+                            );
+                        }
+                    } else {
+                        $("#tblStudentMarksBody").html(
+                            "<tr><td colspan='10' class='text-center text-danger py-4'>" + escapeHtml(res.Message || "Failed to load data.") + "</td></tr>"
+                        );
+                    }
+                },
+                error: function () {
+                    $("#tblStudentMarksBody").html(
+                        "<tr><td colspan='10' class='text-center text-danger py-4'>Error loading student exam result details.</td></tr>"
+                    );
+                }
+            });
+        }
+
+        function DownloadAllPracticalFiles(e, rowIndex) {
+            e.preventDefault();
+            var entry = studentPracticalFilesMap[rowIndex];
+            if (!entry || !entry.Files || entry.Files.length === 0) {
+                toastr.warning("No practical files available to download.");
+                return;
+            }
+
+            var payload = {
+                EnrollmentNo: entry.EnrollmentNo,
+                Files: entry.Files.map(function (f, idx) {
+                    return {
+                        FileUrl: f.FileUrl,
+                        FileName: f.FileName || ("File_" + (idx + 1))
+                    };
+                })
+            };
+
+            var form = document.createElement("form");
+            form.method = "POST";
+            form.action = "/bctechadmin/DownloadAllPracticalFilesByEnrollment";
+            form.style.display = "none";
+
+            var input = document.createElement("input");
+            input.type = "hidden";
+            input.name = "payload";
+            input.value = JSON.stringify(payload);
+
+            form.appendChild(input);
+            document.body.appendChild(form);
+            form.submit();
+            document.body.removeChild(form);
+        }
+
+        function SaveStudentExamMarks() {
+            var scheduleExamId = parseInt($("#hfScheduleExamId").val(), 10) || 0;
+            if (!scheduleExamId) {
+                toastr.error("Invalid Schedule Exam ID.");
+                return;
+            }
+
+            var marksList = [];
+            var isValid = true;
+
+            $("#tblStudentMarksBody tr.student-mark-row").each(function () {
+                var $row = $(this);
+                var practicalVal = $row.find(".practical-mark-input").val().trim();
+
+                if (practicalVal === "") {
+                    $row.find(".practical-mark-input").focus();
+                    isValid = false;
+                    return false;
+                }
+
+                marksList.push({
+                    ScheduleExamId: scheduleExamId,
+                    StudentID: parseInt($row.data("student-id"), 10) || 0,
+                    ExamID: parseInt($row.data("exam-id"), 10) || 0,
+                    TheoryExamMark: parseFloat($row.data("theory-mark")) || 0,
+                    PracticalExamMark: parseFloat(practicalVal) || 0
+                });
+            });
+
+            if (!isValid) {
+                toastr.warning("Please enter practical exam marks for all students (enter 0 if none).");
+                return;
+            }
+
+            if (marksList.length === 0) {
+                toastr.warning("No student records available to save.");
+                return;
+            }
+
+            $("#btnSaveMarks").prop("disabled", true);
+
+            $.ajax({
+                type: "POST",
+                url: "/bctechadmin/SaveStudentExamResultEntry",
+                contentType: "application/json; charset=utf-8",
+                data: JSON.stringify({ ScheduleExamId: scheduleExamId, Results: marksList }),
+                dataType: "json",
+                success: function (res) {
+                    $("#btnSaveMarks").prop("disabled", false);
+                    if (res && res.Status) {
+                        toastr.success(res.Message || "Exam marks saved successfully!");
+                        setTimeout(function () {
+                            window.location.href = "/bctechadmin/StudentsExamResult";
+                        }, 1000);
+                    } else {
+                        Swal.fire("Error", (res ? res.Message : "Failed to save exam marks."), "error");
+                    }
+                },
+                error: function () {
+                    $("#btnSaveMarks").prop("disabled", false);
+                    Swal.fire("Error", "An error occurred while saving exam marks.", "error");
+                }
+            });
+        }
+
+        function escapeHtml(text) {
+            if (!text && text !== 0) return "";
+            return String(text)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
+        }
+    </script>
+}

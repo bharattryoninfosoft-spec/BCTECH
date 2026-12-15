@@ -1140,9 +1140,21 @@
                     $.each(studentDropdownData, function (i, item) {
                         html += "<option value='" + item.StudentID + "'>" + item.DisplayText + "</option>";
                     });
-                    $("#ddlStudentID").html(html);
+                    var $ddl = $("#ddlStudentID");
+                    if ($.fn.select2 && $ddl.hasClass("select2-hidden-accessible")) {
+                        $ddl.select2("destroy");
+                    }
+                    $ddl.html(html);
+                    if ($.fn.select2) {
+                        $ddl.select2({
+                            dropdownParent: $("#StudentFeeReceiptModal"),
+                            width: "100%",
+                            placeholder: "Select Student",
+                            allowClear: true
+                        });
+                    }
                     if (selectedStudentId && selectedStudentId > 0) {
-                        $("#ddlStudentID").val(selectedStudentId);
+                        $ddl.val(selectedStudentId).trigger("change.select2");
                     }
                     if (callback) callback();
                 }

@@ -164,16 +164,22 @@
                             if (item.Staff && item.Staff.length > 0) {
 
                                 $.each(item.Staff, function (j, staff) {
-
-                                    var photo = (staff.ProfilePhoto && staff.ProfilePhoto != "")
-                                        ? "/Uploads/UserProfilePhoto/" + staff.ProfilePhoto
-                                        : "/Content/Admin/assets/Images/admin.png";
-
+                                    //alert(staff.UserPhoto);
+                                    var photo = "/Content/Admin/assets/Images/admin.png";
+                                    if (staff.UserPhoto && staff.UserPhoto != "")
+                                    {
+                                        photo = "/Content/Upload/UserProfilePhoto/" + staff.UserPhoto;
+                                    }
+                                     
+                                    //var photo = (staff.UserPhoto && staff.UserPhoto != "")
+                                    //    ? "/Content/Uploads/UserProfilePhoto/" + staff.UserPhoto
+                                    //    : "/Content/Admin/assets/Images/admin.png";
+                                    
                                     staffHtml += `
-                                        <li style="margin-right:-12px;" title="${staff.Username}">
+                                        <li style="margin-right:-12px;" title="${staff.UserHead}">
 
                                             <img src="${photo}"
-                                                 alt="${staff.Username}"
+                                                 alt="${staff.UserHead}"
                                                  onerror="this.src='/Content/Admin/assets/Images/admin.png'"
                                                  class="rounded-circle border border-white border-2"
                                                  style="width:42px;height:42px;object-fit:cover;cursor:pointer;">
@@ -278,6 +284,18 @@
                                     <li><b>Mobile :</b> ${item.MobileNo}</li>
                                     <li><b>Email :</b> ${item.EmailAddress ?? ""}</li>
                                     <li><b>City :</b> ${item.City}</li>
+                                    <li><div class="d-flex align-items-center">
+                                         	<div class="flex-shrink-0">
+                                                <img src="https://erp.bctech.org.in/Content/Upload/UserProfilePhoto/${item.HeadProfilePhoto}" style="width:50px;height:50px;" class="rounded-circle">
+                                            </div>
+
+                                            <div class="flex-grow-1 ms-3">
+                                                <h6 class="mb-1">${item.BranchHead}y</h6>
+                                            <span class="fs-16">Branch Head</span>
+                                            </div>
+                                            </div>
+     
+                                    </li>
                                 </ul>
 
                                 <hr>
@@ -427,51 +445,54 @@
             $("#staffModal").modal("show");
         });
         function LoadStaff(branchId) {
+            $("#chkAll").prop("checked", false);
 
             $.ajax({
                 url: "/bctechadmin/GetStaffList",
                 type: "GET",
                 data: { BranchID: branchId },
-
                 success: function (res) {
-
                     var html = "";
 
                     $.each(res.Data, function (i, item) {
-
-                        var photo = item.ProfilePhoto && item.ProfilePhoto != ""
-                            ? "/Uploads/UserProfilePhoto/" + item.ProfilePhoto
-                            : "/Content/Admin/assets/Images/admin.png";
+                        var photo = "/Content/Admin/assets/Images/admin.png";
+                        if (item.ProfilePhoto && item.ProfilePhoto != "") {
+                            photo = "/Content/Upload/UserProfilePhoto/" + item.ProfilePhoto;
+                        }
 
                         html += `
-                                <tr>
-                                    <td>
-                                        <input type="checkbox"
-                                                   class="chkStaff"
-                                                   value="${item.UserID}"
-                                                   ${item.IsAssigned ? "checked" : ""}>
-                                    </td>
+                    <tr>
+                        <td>
+                            <input type="checkbox"
+                                   class="chkStaff"
+                                   value="${item.UserID}"
+                                   data-staffname="${item.StaffName}"
+                                   data-wasassigned="${item.IsAssigned ? 1 : 0}"
+                                   ${item.IsAssigned ? "checked" : ""}>
+                        </td>
 
-                                    <td>
-                                        <div class="d-flex align-items-center">
+                        <td>
+                            <div class="d-flex align-items-center">
+                                <img src="${photo}"
+                                     class="rounded-circle border me-2"
+                                     style="width:45px;height:45px;object-fit:cover;">
+                                <div>
+                                    <div class="fw-semibold">${item.StaffName}</div>
+                                </div>
+                            </div>
+                            <span style='font-size: smaller;'> ${item.BranchName ? item.BranchName.replace(/,\s*/g, ' <br /> ') : ''} </span>
+                        </td>
 
-                                            <img src="${photo}"
-                                                 class="rounded-circle border me-2"
-                                                 style="width:45px;height:45px;object-fit:cover;">
-
-                                            <div>
-                                                <div class="fw-semibold">${item.Username}</div>
-                                            </div>
-
-                                        </div>
-                                    </td>
-
-                                    <td>${item.MobileNo}</td>
-                                    <td>${item.EmailAddress}</td>
-                                </tr>`;
+                        <td>${item.MobileNo}</td>
+                        <td>${item.EmailAddress}</td>
+                    </tr>`;
                     });
 
                     $("#staffList").html(html);
+
+                    var total = $(".chkStaff").length;
+                    var checked = $(".chkStaff:checked").length;
+                    $("#chkAll").prop("checked", total > 0 && total === checked);
                 }
             });
         }
@@ -484,6 +505,10 @@
                 toastr.warning("Please select at least one staff.");
                 return;
             }
+
+            var $btn = $(this);
+            var originalHtml = $btn.html();
+
             $.ajax({
                 url: "/bctechadmin/AssignStaff",
                 type: "POST",
@@ -492,31 +517,92 @@
                     BranchID: $("#hfBranchID").val(),
                     StaffIDs: staffIds
                 },
+                beforeSend: function () {
+                    $btn.prop("disabled", true).html('<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span> Saving...');
+                },
                 success: function (res) {
 
                     if (res.Status == 1) {
                         toastr.success(res.Message);
                         $("#staffModal").modal("hide");
+                        GetBranchList();
                     }
                     else {
                         toastr.error(res.Message);
                     }
+                },
+                error: function () {
+                    toastr.error("Something went wrong.");
+                },
+                complete: function () {
+                    $btn.prop("disabled", false).html(originalHtml);
                 }
             });
 
         });
+        // Select All Checkbox Handler (respects course-assigned staff)
         $(document).on("change", "#chkAll", function () {
-
-            $(".chkStaff").prop("checked", $(this).is(":checked"));
-
+            var checkAll = $(this).is(":checked");
+            if (checkAll) {
+                $(".chkStaff").prop("checked", true);
+            } else {
+                $(".chkStaff").each(function () {
+                    if ($(this).is(":checked")) {
+                        $(this).prop("checked", false).trigger("change");
+                    }
+                });
+            }
         });
         $(document).on("change", ".chkStaff", function () {
+            var $chk = $(this);
+            var isChecked = $chk.is(":checked");
+            var wasAssigned = $chk.data("wasassigned") == 1;
+            var userId = $chk.val();
+            var staffName = $chk.data("staffname");
+            var branchId = $("#hfBranchID").val();
 
-            var total = $(".chkStaff").length;
-            var checked = $(".chkStaff:checked").length;
+            if (!isChecked && wasAssigned) {
+                $chk.prop("disabled", true);
 
-            $("#chkAll").prop("checked", total === checked);
+                $.ajax({
+                    url: "/bctechadmin/CheckStaffAssignedCoursesInBranch",
+                    type: "GET",
+                    data: { BranchID: branchId, UserID: userId },
+                    success: function (res) {
+                        $chk.prop("disabled", false);
 
+                        if (res.IsAssignedToCourse) {
+                            $chk.prop("checked", true);
+
+                            var courseHtml = res.Courses.map(function (c) {
+                                return `<li class="text-start fw-semibold text-primary">${c}</li>`;
+                            }).join("");
+
+                            Swal.fire({
+                                icon: "warning",
+                                title: "Cannot Unassign Staff!",
+                                html: `<b>${staffName}</b> is currently assigned to the following course(s) in this branch:<br><br>
+                               <ul class="mb-2">${courseHtml}</ul>
+                               <small class="text-muted">Please move these students to another staff before unchecking.</small>`,
+                                confirmButtonText: "OK"
+                            });
+                        }
+
+                        var total = $(".chkStaff").length;
+                        var checked = $(".chkStaff:checked").length;
+                        $("#chkAll").prop("checked", total > 0 && total === checked);
+                    },
+                    error: function () {
+                        $chk.prop("disabled", false);
+                        $chk.prop("checked", true);
+                        toastr.error("Unable to verify staff course assignments.");
+                    }
+                });
+            } else {
+                var total = $(".chkStaff").length;
+                var checked = $(".chkStaff:checked").length;
+                $("#chkAll").prop("checked", total > 0 && total === checked);
+            }
         });
 
         // Open Public QR & Link Modal

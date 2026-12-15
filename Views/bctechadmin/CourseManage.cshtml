@@ -1,4 +1,4 @@
-﻿
+
 @{
     ViewBag.Title = "Course";
     Layout = "~/Views/bctechadmin/LayoutAdmin.cshtml";
@@ -7,15 +7,108 @@
     .dataTables_length {
         display: none;
     }
+    .course-title-cell {
+        white-space: normal !important;
+        word-break: break-word !important;
+        text-overflow: unset !important;
+        overflow: visible !important;
+        line-height: 1.4 !important;
+    }
+
+    /* Custom Pagination Styling */
+    #customPagination {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        list-style: none;
+        padding: 0;
+        margin: 0;
+    }
+    #customPagination .page-item {
+        margin: 0;
+    }
+    #customPagination .page-item .page-link {
+        min-width: 38px;
+        height: 38px;
+        padding: 0 10px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 14px;
+        font-weight: 500;
+        color: #475569;
+        background-color: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px !important;
+        transition: all 0.2s ease-in-out;
+        text-decoration: none;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+        cursor: pointer;
+    }
+    #customPagination .page-item .page-link:hover {
+        background-color: #0f79f3;
+        border-color: #0f79f3;
+        color: #ffffff !important;
+        transform: translateY(-1px);
+        box-shadow: 0 4px 8px rgba(15, 121, 243, 0.25);
+    }
+    #customPagination .page-item .page-link:hover i {
+        color: #ffffff !important;
+    }
+    #customPagination .page-item .page-link.active {
+        background-color: #0f79f3 !important;
+        border-color: #0f79f3 !important;
+        color: #ffffff !important;
+        font-weight: 600;
+        box-shadow: 0 4px 10px rgba(15, 121, 243, 0.35);
+        cursor: default;
+    }
+    #customPagination .page-item.disabled .page-link {
+        background-color: #f8fafc;
+        border-color: #e2e8f0;
+        color: #94a3b8 !important;
+        cursor: not-allowed;
+        opacity: 0.55;
+        pointer-events: none;
+        box-shadow: none;
+        transform: none;
+    }
+    #customPagination .page-item.disabled .page-link i {
+        color: #94a3b8 !important;
+    }
+    #customPagination .page-item .page-link.icon {
+        padding: 0;
+        width: 38px;
+    }
+        #customPagination .page-item .page-link.icon i {
+            font-size: 18px;
+            /*line-height: 1;*/
+            transition: color 0.2s;
+        }
+    #customPagination .page-item .page-link.dots {
+        border: none !important;
+        background: transparent !important;
+        color: #94a3b8;
+        cursor: default;
+        box-shadow: none !important;
+        min-width: 28px;
+        font-weight: 700;
+        letter-spacing: 2px;
+        pointer-events: none;
+    }
+    .showing-wrap #lblShowing {
+        color: #64748b;
+        font-weight: 500;
+    }
 </style>
 <div class="card bg-white rounded-10 border border-white mb-4">
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 p-20">
-        <form class="table-src-form position-relative m-0">
+        <div class="table-src-form position-relative m-0">
             <input type="text" id="txtSearch" class="form-control w-350" placeholder="Search Course ...">
             <div class="src-btn position-absolute top-50 start-0 translate-middle-y bg-transparent p-0 border-0">
                 <span class="material-symbols-outlined">search</span>
             </div>
-        </form>
+        </div>
          
 
         <a href="/bctechadmin/CreateCourse" class="btn btn-primary text-white">
@@ -29,14 +122,14 @@
             <table class="table-common" id="tblFinancialYear">
                 <thead class="text-center">
                     <tr>
-                        <th>Sr.</th>
-                        <th>Operation</th>
-                        <th>Image</th>
-                        <th>Course Code</th>
-                        <th>Course Title</th>
-                        <th>Duration</th>
-                        <th>Course Fee</th>
-                        <th>Active</th>
+                        <th style="width: 50px;">Sr.</th>
+                        <th style="width: 110px;">Operation</th>
+                        <th style="width: 140px;">Image</th>
+                        <th style="width: 120px;">Course Code</th>
+                        <th style="min-width: 220px;">Course Title</th>
+                        <th style="width: 120px;">Duration</th>
+                        <th style="width: 120px;">Course Fee</th>
+                        <th style="width: 90px;">Active</th>
                     </tr>
                 </thead>
                 <tbody id="tblCourseBody"></tbody>
@@ -47,7 +140,7 @@
             <span class="fs-15" id="lblShowing"></span>
 
             <nav class="custom-pagination" aria-label="Page navigation example">
-                <ul class="pagination mb-0 justify-content-center" id="pagination">
+                <ul class="pagination mb-0 justify-content-center" id="customPagination">
                 </ul>
             </nav>
         </div>
@@ -60,6 +153,38 @@
     $(document).ready(function () {
                 GetCourseList(currentPage);
             });
+
+    function formatCourseTitle(title, maxLen) {
+        if (!title) return "";
+        title = $.trim(title);
+        if (!maxLen) maxLen = 25;
+        if (title.length <= maxLen) return $("<div>").text(title).html();
+
+        var words = title.split(/\s+/);
+        var lines = [];
+        var currentLine = "";
+
+        for (var i = 0; i < words.length; i++) {
+            var word = words[i];
+            if (!word) continue;
+
+            if (!currentLine) {
+                currentLine = word;
+            } else if ((currentLine + " " + word).length <= maxLen) {
+                currentLine += " " + word;
+            } else {
+                lines.push($("<div>").text(currentLine).html());
+                currentLine = word;
+            }
+        }
+
+        if (currentLine) {
+            lines.push($("<div>").text(currentLine).html());
+        }
+
+        return lines.join("<br />");
+    }
+
     function GetCourseList(page) {
         var search = $("#txtSearch").val().trim();
                 $.ajax({
@@ -95,7 +220,7 @@
                             html += "</td>";
                             html += "<td class='text-center'><img src='" + img + "' width='120' height='70' style='object-fit:cover'></td>";
                             html += "<td class='text-center'>" + item.CourseCode + "</td>";
-                            html += "<td class='text-center'>" + item.CourseTitle + "</td>";
+                            html += "<td class='text-center course-title-cell' style='white-space: normal !important; word-break: break-word; line-height: 1.4;'>" + formatCourseTitle(item.CourseTitle, 25) + "</td>";
                             html += "<td class='text-center'>" + item.Duration + " " + item.DurationType + "</td>";
                             html += "<td class='text-center'>₹ " + parseFloat(item.CourseFee).toFixed(2) + "</td>";
                             if (item.IsActive == "1") {
@@ -116,43 +241,86 @@
 
             }
     function BindPagination(totalRecords, currentPage) {
+        var totalPages = Math.ceil(totalRecords / pageSize);
+        var $pagination = $("#customPagination");
+        $pagination.html("");
 
-                var totalPages = Math.ceil(totalRecords / pageSize);
+        if (totalRecords === 0) {
+            $("#lblShowing").text("Showing 0 to 0 of 0 entries");
+            return;
+        }
 
-                $("#customPagination").html("");
+        var startEntry = ((currentPage - 1) * pageSize) + 1;
+        var endEntry = Math.min(currentPage * pageSize, totalRecords);
+        $("#lblShowing").text(
+            "Showing " + startEntry + " to " + endEntry + " of " + totalRecords + " entries"
+        );
 
-                $("#lblShowing").text(
-                    "Showing " +
-                    (((currentPage - 1) * pageSize) + 1) +
-                    " to " +
-                    Math.min(currentPage * pageSize, totalRecords) +
-                    " of " +
-                    totalRecords +
-                    " entries"
-                );
+        if (totalPages <= 1) {
+            return;
+        }
 
-                if (currentPage > 1) {
-                    $("#customPagination").append(
-                        '<li class="page-item"><a class="page-link" href="javascript:GetCourseList(' + (currentPage - 1) + ')">Previous</a></li>'
-                    );
-                }
+        var html = "";
 
-                for (var i = 1; i <= totalPages; i++) {
+        // Previous Button
+        if (currentPage > 1) {
+            html += '<li class="page-item">' +
+                '<a class="page-link icon" href="javascript:GetCourseList(' + (currentPage - 1) + ')" title="Previous">' +
+                '<i class="ri-arrow-left-s-line"></i>' +
+                '</a></li>';
+        } else {
+            html += '<li class="page-item disabled">' +
+                '<a class="page-link icon" href="javascript:void(0)" tabindex="-1" aria-disabled="true">' +
+                '<i class="ri-arrow-left-s-line"></i>' +
+                '</a></li>';
+        }
 
-                    $("#customPagination").append(
-                        '<li class="page-item ' + (i == currentPage ? "active" : "") + '">' +
-                        '<a class="page-link" href="javascript:GetCourseList(' + i + ')">' + i + '</a>' +
-                        '</li>'
-                    );
-                }
+        // Smart pagination pages with ellipsis (...)
+        var pages = [];
+        var delta = 2;
+        var left = currentPage - delta;
+        var right = currentPage + delta;
 
-                if (currentPage < totalPages) {
-                    $("#customPagination").append(
-                        '<li class="page-item"><a class="page-link" href="javascript:GetCourseList(' + (currentPage + 1) + ')">Next</a></li>'
-                    );
-                }
+        for (var i = 1; i <= totalPages; i++) {
+            if (i === 1 || i === totalPages || (i >= left && i <= right)) {
+                pages.push(i);
+            }
+        }
 
-                }
+        var lastPage = 0;
+        for (var idx = 0; idx < pages.length; idx++) {
+            var pageNum = pages[idx];
+            if (lastPage > 0 && pageNum - lastPage > 1) {
+                html += '<li class="page-item disabled"><span class="page-link dots">...</span></li>';
+            }
+
+            if (pageNum === currentPage) {
+                html += '<li class="page-item">' +
+                    '<a class="page-link active" href="javascript:void(0)">' + pageNum + '</a>' +
+                    '</li>';
+            } else {
+                html += '<li class="page-item">' +
+                    '<a class="page-link" href="javascript:GetCourseList(' + pageNum + ')">' + pageNum + '</a>' +
+                    '</li>';
+            }
+            lastPage = pageNum;
+        }
+
+        // Next Button
+        if (currentPage < totalPages) {
+            html += '<li class="page-item">' +
+                '<a class="page-link icon" href="javascript:GetCourseList(' + (currentPage + 1) + ')" title="Next">' +
+                '<i class="ri-arrow-right-s-line"></i>' +
+                '</a></li>';
+        } else {
+            html += '<li class="page-item disabled">' +
+                '<a class="page-link icon" href="javascript:void(0)" tabindex="-1" aria-disabled="true">' +
+                '<i class="ri-arrow-right-s-line"></i>' +
+                '</a></li>';
+        }
+
+        $pagination.html(html);
+    }
         $("#txtSearch").on("keyup", function () {
                     currentPage = 1;
                     GetCourseList(currentPage);

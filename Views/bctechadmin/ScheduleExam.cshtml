@@ -63,7 +63,7 @@
                     <th class="text-center">Exam Total Marks</th>
                     <th class="text-center">Practical Exam Time</th>
                     <th class="text-center">Theory Exam Time</th>
-                    <th class="text-center">Secure Code</th>
+                    <!--<th class="text-center">Secure Code</th>-->
                     <th class="text-center" style="width: 110px;">Action</th>
                 </tr>
             </thead>
@@ -143,7 +143,7 @@
                             html += "<td class='text-center text-secondary fs-13'>" + escapeHtml(item.ExamTotalMarks || '-') + "</td>";
                             html += "<td class='text-center text-secondary fs-13'>" + escapeHtml(item.PracticalExamTime || '-') + "</td>";
                             html += "<td class='text-center text-secondary fs-13'>" + escapeHtml(item.TheoryExamTime || '-') + "</td>";
-                            html += "<td class='text-center text-secondary fs-13 fw-semibold'>" + escapeHtml(item.SecureCode || '-') + "</td>";
+                            //html += "<td class='text-center text-secondary fs-13 fw-semibold'>" + escapeHtml(item.SecureCode || '-') + "</td>";
 
                             // Action Buttons matching project standard (ri-eye-line text-info, ri-edit-box-line text-primary, ri-delete-bin-line text-danger)
                             html += "<td class='text-center'>";
@@ -261,4 +261,5 @@
                 .replace(/'/g, "&#039;");
         }
     </script>
+
 }

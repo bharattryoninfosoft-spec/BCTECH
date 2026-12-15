@@ -1,0 +1,700 @@
+@{
+    bool isExamSheet = ViewBag.IsExamSheet == true;
+    ViewBag.Title = isExamSheet ? "Student Exam Result Sheet" : "Students Exam Result";
+    Layout = "~/Views/bctechadmin/LayoutAdmin.cshtml";
+    ViewData["ParentMenu"] = "Student Exam";
+    ViewData["PageTitle"] = isExamSheet ? "Student Exam Result Sheet" : "Students Exam Result";
+}
+
+@if (isExamSheet)
+{
+    <style>
+        .result-hero-card {
+            background: linear-gradient(135deg, #f8fafc 0%, #eef2ff 100%);
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            padding: 16px 20px;
+        }
+
+        .student-sheet-photo {
+            width: 84px;
+            height: 84px;
+            object-fit: cover;
+            border-radius: 12px;
+            border: 3px solid #ffffff;
+            box-shadow: 0 3px 10px rgba(15, 23, 42, 0.08);
+            background: #e2e8f0;
+        }
+
+        .student-initials-avatar {
+            width: 84px;
+            height: 84px;
+            border-radius: 12px;
+            border: 3px solid #ffffff;
+            box-shadow: 0 3px 10px rgba(15, 23, 42, 0.08);
+            background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+            color: #ffffff;
+            font-size: 28px;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            letter-spacing: 1px;
+        }
+
+        .meta-chip {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 8px 14px;
+            height: 100%;
+        }
+
+        .meta-chip-label {
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+            color: #64748b;
+            font-weight: 600;
+            margin-bottom: 2px;
+        }
+
+        .meta-chip-value {
+            font-size: 14px;
+            font-weight: 600;
+            color: #1e293b;
+        }
+
+        .kpi-stat-box {
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            padding: 10px 8px;
+            text-align: center;
+            background: #ffffff;
+        }
+
+            .kpi-stat-box .kpi-label {
+                font-size: 11px;
+                color: #64748b;
+                font-weight: 600;
+                text-transform: uppercase;
+                margin-bottom: 3px;
+            }
+
+            .kpi-stat-box .kpi-val {
+                font-size: 19px;
+                font-weight: 700;
+                line-height: 1.2;
+            }
+
+        @@media print {
+            .no-print,
+            .sidebar-area,
+            .header-area,
+            .footer-area,
+            .breadcrumb-area {
+                display: none !important;
+            }
+
+            .main-content {
+                padding: 0 !important;
+                margin: 0 !important;
+            }
+
+            .card {
+                border: none !important;
+                box-shadow: none !important;
+            }
+
+            .result-hero-card {
+                background: #f8fafc !important;
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
+        }
+    </style>
+
+    <div class="card bg-white rounded-10 border border-white shadow-sm mb-4">
+        <div class="p-20">
+
+            <!-- Top Action Bar -->
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 no-print">
+                <a href="/bctechadmin/StudentExamResult" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1 py-1 px-3">
+                    <i class="ri-arrow-left-line"></i> Back to Result List
+                </a>
+                <div class="d-flex align-items-center gap-2">
+                    <span class="badge @(ViewBag.IsTheoryExam == true ? "bg-success-subtle text-success border border-success-subtle" : "bg-primary-subtle text-primary border border-primary-subtle") px-3 py-2 fs-12">
+                        <i class="@(ViewBag.IsTheoryExam == true ? "ri-file-list-3-line" : "ri-computer-line") me-1"></i>
+                        @(ViewBag.IsTheoryExam == true ? "Theory Examination" : "Practical Examination")
+                    </span>
+                    <button type="button" onclick="window.print()" class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1 py-1 px-3">
+                        <i class="ri-printer-line"></i> Print Sheet
+                    </button>
+                </div>
+            </div>
+
+            @if (!string.IsNullOrEmpty(ViewBag.ErrorMessage))
+            {
+                <div class="alert alert-danger d-flex align-items-center justify-content-center gap-2 my-3 py-3">
+                    <i class="ri-error-warning-line fs-18"></i>
+                    <span>@ViewBag.ErrorMessage</span>
+                </div>
+            }
+            else
+            {
+                <!-- Student Profile & Exam Metadata Hero -->
+                <div class="result-hero-card mb-3">
+                    <div class="row align-items-center g-3">
+                        <div class="col-auto">
+                            @if (!string.IsNullOrEmpty(ViewBag.student_photo as string))
+                            {
+                                <img src="@ViewBag.student_photo"
+                                     alt="@ViewBag.student_full_name"
+                                     class="student-sheet-photo"
+                                     onerror="this.style.display='none'; document.getElementById('spnStudentInitials').style.display='flex';" />
+                                <div id="spnStudentInitials" class="student-initials-avatar" style="display:none;">
+                                    @(ViewBag.student_initials ?? "S")
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="student-initials-avatar">
+                                    @(ViewBag.student_initials ?? "S")
+                                </div>
+                            }
+                        </div>
+                        <div class="col">
+                            <div class="d-flex align-items-center flex-wrap gap-2 mb-2">
+                                <h5 class="fw-bold text-dark mb-0">@ViewBag.student_full_name</h5>
+                                <span class="badge bg-dark-subtle text-dark fw-semibold px-2 py-1 fs-12">
+                                    <i class="ri-id-card-line me-1"></i>@ViewBag.student_String_En_No
+                                </span>
+                            </div>
+
+                            <div class="row g-2">
+                                <div class="col-md-4 col-sm-6">
+                                    <div class="meta-chip">
+                                        <div class="meta-chip-label"><i class="ri-book-open-line me-1 text-primary"></i>Course / Exam</div>
+                                        <div class="meta-chip-value">@ViewBag.course_title</div>
+                                    </div>
+                                </div>
+                                <div class="col-md-4 col-sm-6">
+                                    <div class="meta-chip">
+                                        <div class="meta-chip-label"><i class="ri-calendar-event-line me-1 text-success"></i>Exam Date</div>
+                                        <div class="meta-chip-value">@ViewBag.Practical_Exam_Date</div>
+                                    </div>
+                                </div>
+                                <div class="col-md-4 col-sm-12">
+                                    <div class="meta-chip">
+                                        <div class="meta-chip-label"><i class="ri-time-line me-1 text-warning"></i>Exam Time</div>
+                                        <div class="meta-chip-value">@ViewBag.Practical_Exam_Time</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Theory KPI Scorecard Summary -->
+                if (ViewBag.IsTheoryExam == true)
+                {
+                    <div class="row g-2 mb-3">
+                        <div class="col">
+                            <div class="kpi-stat-box">
+                                <div class="kpi-label">Total Marks</div>
+                                <div class="kpi-val text-dark">@ViewBag.Exam_Total_Marks</div>
+                            </div>
+                        </div>
+                        <div class="col">
+                            <div class="kpi-stat-box">
+                                <div class="kpi-label">Total Ques.</div>
+                                <div class="kpi-val text-dark">@ViewBag.No_Of_Question</div>
+                            </div>
+                        </div>
+                        <div class="col">
+                            <div class="kpi-stat-box">
+                                <div class="kpi-label">Attempted</div>
+                                <div class="kpi-val text-info">@ViewBag.attempt_question</div>
+                            </div>
+                        </div>
+                        <div class="col">
+                            <div class="kpi-stat-box">
+                                <div class="kpi-label">Not Attempted</div>
+                                <div class="kpi-val text-secondary">@ViewBag.not_attempt_question</div>
+                            </div>
+                        </div>
+                        <div class="col">
+                            <div class="kpi-stat-box border-success-subtle bg-success-subtle bg-opacity-10">
+                                <div class="kpi-label text-success">Correct</div>
+                                <div class="kpi-val text-success">@ViewBag.correct_answer</div>
+                            </div>
+                        </div>
+                        <div class="col">
+                            <div class="kpi-stat-box border-danger-subtle bg-danger-subtle bg-opacity-10">
+                                <div class="kpi-label text-danger">Wrong</div>
+                                <div class="kpi-val text-danger">@ViewBag.wrong_answer</div>
+                            </div>
+                        </div>
+                        <div class="col">
+                            <div class="kpi-stat-box border-primary-subtle bg-primary-subtle bg-opacity-10">
+                                <div class="kpi-label text-primary">Theory Score</div>
+                                <div class="kpi-val text-primary">@ViewBag.practical_exam_mark</div>
+                            </div>
+                        </div>
+                    </div>
+                }
+
+                <!-- Question Answer Sheet / Side-by-Side Practical Files -->
+                <div>
+                    @Html.Raw(ViewBag.ExamQuestions)
+                </div>
+            }
+
+        </div>
+    </div>
+}
+else
+{
+    <style>
+        #tblStudentExamResult,
+        #tblModalExamResultDetail {
+            table-layout: auto !important;
+            width: 100% !important;
+        }
+
+            #tblStudentExamResult th,
+            #tblStudentExamResult td,
+            #tblModalExamResultDetail th,
+            #tblModalExamResultDetail td {
+                white-space: nowrap !important;
+                overflow: visible !important;
+                text-overflow: unset !important;
+                max-width: none !important;
+                vertical-align: middle !important;
+                padding: 12px 14px !important;
+            }
+
+        .op-icon-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 30px;
+            height: 30px;
+            border-radius: 6px;
+            transition: all 0.15s ease;
+            text-decoration: none;
+        }
+
+            .op-icon-btn:hover {
+                transform: translateY(-1px);
+            }
+
+        .op-btn-primary {
+            background: rgba(13, 110, 253, 0.1);
+            color: #0d6efd;
+        }
+
+            .op-btn-primary:hover {
+                background: #0d6efd;
+                color: #fff;
+            }
+
+        .op-btn-success {
+            background: rgba(25, 135, 84, 0.1);
+            color: #198754;
+        }
+
+            .op-btn-success:hover {
+                background: #198754;
+                color: #fff;
+            }
+
+        .op-btn-info {
+            background: rgba(13, 202, 240, 0.12);
+            color: #0891b2;
+        }
+
+            .op-btn-info:hover {
+                background: #0891b2;
+                color: #fff;
+            }
+
+        .op-btn-dark {
+            background: rgba(33, 37, 41, 0.08);
+            color: #212529;
+        }
+
+            .op-btn-dark:hover {
+                background: #212529;
+                color: #fff;
+            }
+    </style>
+
+    <input type="hidden" id="hfPageNumber" value="1" />
+    <input type="hidden" id="hfPageSize" value="10" />
+
+    <div class="card bg-white rounded-10 border border-white shadow-sm mb-4">
+
+        <!-- Header & Search Controls -->
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 p-20">
+            <form class="table-src-form position-relative m-0" onsubmit="return false;">
+                <input type="text"
+                       id="txtSearch"
+                       class="form-control w-350"
+                       placeholder="Search Branch, Course, Date..." />
+                <button type="button"
+                        id="btnSearch"
+                        class="src-btn position-absolute top-50 start-0 translate-middle-y bg-transparent border-0">
+                    <span class="material-symbols-outlined">
+                        search
+                    </span>
+                </button>
+            </form>
+
+        </div>
+
+        <!-- Main Table -->
+        <div class="table-responsive p-3 pt-0">
+            <table class="table table-hover align-middle border-bottom mb-0" id="tblStudentExamResult">
+                <thead class="bg-light">
+                    <tr class="text-secondary fs-13">
+                        <th class="text-center" style="width: 165px;">Operations</th>
+                        <th class="text-center" style="width: 55px;">No.</th>
+                        <th class="text-center">Branch</th>
+                        <th class="text-center">Exam Schedule Date</th>
+                        <th style="min-width: 220px;">Course</th>
+                        <th class="text-center">Practical Exam Time</th>
+                        <th class="text-center">Theory Exam Time</th>
+                        <th class="text-center">Total Student</th>
+                    </tr>
+                </thead>
+                <tbody id="tblStudentExamResultBody">
+                    <!-- Dynamic Rows -->
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Custom Pagination -->
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 p-3 border-top">
+            <span id="lblShowing" class="text-muted fs-14">
+                Showing 0 to 0 of 0 entries
+            </span>
+
+            <nav>
+                <ul class="pagination pagination-sm mb-0 gap-1" id="pagination">
+                    <!-- Dynamic Pagination Buttons -->
+                </ul>
+            </nav>
+        </div>
+
+    </div>
+
+    <!-- Student Exam Result Detail Modal -->
+    <div class="modal fade" id="mdlStudentExamResultDetail" tabindex="-1" aria-labelledby="mdlStudentExamResultDetailLabel" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content rounded-10 border-0 shadow">
+                <div class="modal-header bg-light border-bottom py-3">
+                    <div class="d-flex align-items-center gap-2">
+                        <div class="bg-primary bg-opacity-10 text-primary rounded-2 p-2 d-flex align-items-center justify-content-center">
+                            <i class="ri-file-list-3-line fs-18"></i>
+                        </div>
+                        <div>
+                            <h5 class="modal-title fw-bold mb-0 text-dark" id="mdlStudentExamResultDetailLabel">Student Exam Result Details</h5>
+                            <small class="text-muted" id="lblModalExamSubTitle"></small>
+                        </div>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+
+                <div class="modal-body p-3">
+                    <div class="table-responsive">
+                        <table class="table table-hover table-bordered align-middle mb-0" id="tblModalExamResultDetail">
+                            <thead class="bg-light text-secondary fs-13">
+                                <tr>
+                                    <th rowspan="2" style="min-width: 220px;">Student Name</th>
+                                    <th rowspan="2" class="text-center">Enrollment No</th>
+                                    <th colspan="5" class="text-center">Theory Exam Marks</th>
+                                    <th rowspan="2" class="text-center">Practical<br />Exam Marks</th>
+                                    <th colspan="2" class="text-center">Exam Detail</th>
+                                </tr>
+                                <tr class="text-center">
+                                    <th>Attempt</th>
+                                    <th>Not Attempt</th>
+                                    <th>Correct</th>
+                                    <th>Wrong</th>
+                                    <th>Total Marks</th>
+                                    <th>Theory Exam</th>
+                                    <th>Practical Exam</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tblModalExamResultDetailBody">
+                                <!-- Dynamic Modal Rows -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="modal-footer border-top bg-light py-2">
+                    <button type="button" class="btn btn-sm btn-danger px-3" data-bs-dismiss="modal">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@section Scripts {
+    @if (isExamSheet)
+    {
+        <script>
+            $(document).ready(function () {
+                $("#preloader").fadeOut(200);
+            });
+        </script>
+    }
+    else
+    {
+        <script>
+            $(document).ready(function () {
+                GetStudentExamResultList(1);
+
+                var searchTimer;
+                $("#txtSearch").on("keyup", function () {
+                    clearTimeout(searchTimer);
+                    searchTimer = setTimeout(function () {
+                        GetStudentExamResultList(1);
+                    }, 300);
+                });
+
+                $("#btnSearch").on("click", function () {
+                    GetStudentExamResultList(1);
+                });
+            });
+
+            function GetStudentExamResultList(pageNumber) {
+                $("#hfPageNumber").val(pageNumber);
+
+                var param = {
+                    SearchText: $("#txtSearch").val().trim(),
+                    PageNumber: parseInt($("#hfPageNumber").val()) || 1,
+                    PageSize: parseInt($("#hfPageSize").val()) || 10
+                };
+
+                $.ajax({
+                    type: "GET",
+                    url: "/bctechadmin/GetStudentExamResultList",
+                    data: param,
+                    dataType: "json",
+                    beforeSend: function () {
+                        $("#tblStudentExamResultBody").html("<tr><td colspan='8' class='text-center py-4'><div class='spinner-border spinner-border-sm text-primary' role='status'></div></td></tr>");
+                    },
+                    success: function (response) {
+                        var html = "";
+                        var totalRecords = response.TotalRecords || 0;
+                        var data = response.Data || [];
+
+                        if (data.length > 0) {
+                            var srNo = (param.PageNumber - 1) * param.PageSize;
+
+                            $.each(data, function (i, item) {
+                                srNo++;
+                                var id = item.ScheduleExamId || item.Id || 0;
+                                var courseName = item.Course || item.CourseTitle || '-';
+                                var examDate = item.ExamScheduleDate || '-';
+                                var totalStu = item.TotalStudent ?? 0;
+
+                                html += "<tr>";
+
+                                // Operations
+                                html += "<td class='text-center'>";
+                                html += "<div class='d-inline-flex align-items-center gap-1'>";
+                                html += "<a href='/bctechadmin/StudentExamResultEntry?id=" + id + "' class='op-icon-btn op-btn-primary' title='Enter / Manage Result'><i class='ri-focus-2-line fs-15'></i></a>";
+                                html += "<a href='javascript:void(0);' data-id='" + id + "' data-course='" + escapeHtml(courseName) + "' data-date='" + escapeHtml(examDate) + "' onclick='OpenStudentExamResultModalFromBtn(this)' class='op-icon-btn op-btn-success' title='View Result'><i class='ri-eye-line fs-15'></i></a>";
+                                // html += "<a href='javascript:void(0);' onclick='SendExamResultMail(" + id + ")' class='op-icon-btn op-btn-info' title='Send Mail'><i class='ri-mail-send-line fs-15'></i></a>";
+                                html += "<a href='/bctechadmin/StudentExamResultPrint?id=" + id + "' target='_blank' class='op-icon-btn op-btn-dark' title='Print'><i class='ri-printer-line fs-15'></i></a>";
+                                html += "</div>";
+                                html += "</td>";
+
+                                html += "<td class='text-center fw-bold text-muted fs-13'>" + srNo + "</td>";
+                                html += "<td class='text-center'><span class='badge bg-light text-dark border fs-12'>" + escapeHtml(item.Branch || item.BranchCode || '-') + "</span></td>";
+                                html += "<td class='text-center text-secondary fs-13'>" + escapeHtml(examDate) + "</td>";
+                                html += "<td><strong class='text-dark fs-13'>" + escapeHtml(courseName) + "</strong></td>";
+                                html += "<td class='text-center text-secondary fs-13'>" + escapeHtml(item.PracticalExamTime || '-') + "</td>";
+                                html += "<td class='text-center text-secondary fs-13'>" + escapeHtml(item.TheoryExamTime || '-') + "</td>";
+                                html += "<td class='text-center'><span class='badge bg-primary-subtle text-primary fw-semibold px-2 py-1 fs-12'>" + escapeHtml(totalStu) + "</span></td>";
+
+                                html += "</tr>";
+                            });
+
+                            $("#tblStudentExamResultBody").html(html);
+                            RenderPagination(totalRecords, param.PageNumber, param.PageSize);
+                        } else {
+                            $("#tblStudentExamResultBody").html("<tr><td colspan='8' class='text-center text-muted py-4'>No records found.</td></tr>");
+                            $("#lblShowing").text("Showing 0 to 0 of 0 entries");
+                            $("#pagination").empty();
+                        }
+                    },
+                    error: function () {
+                        $("#tblStudentExamResultBody").html("<tr><td colspan='8' class='text-center text-danger py-4'>Failed to load data. Please try again.</td></tr>");
+                    }
+                });
+            }
+
+            function OpenStudentExamResultModalFromBtn(el) {
+                var $el = $(el);
+                OpenStudentExamResultModal($el.data("id"), $el.data("course"), $el.data("date"));
+            }
+
+            function OpenStudentExamResultModal(scheduleExamId, courseName, examDate) {
+                if (!scheduleExamId) return;
+
+                $("#lblModalExamSubTitle").text(courseName + "  |  Date: " + examDate);
+                $("#tblModalExamResultDetailBody").html(
+                    "<tr><td colspan='10' class='text-center py-4'><div class='spinner-border spinner-border-sm text-primary' role='status'></div></td></tr>"
+                );
+
+                var modalEl = document.getElementById("mdlStudentExamResultDetail");
+                var modalInstance = bootstrap.Modal.getOrCreateInstance(modalEl);
+                modalInstance.show();
+
+                $.ajax({
+                    type: "GET",
+                    url: "/bctechadmin/GetStudentExamResultModalDetail",
+                    data: { scheduleExamId: scheduleExamId },
+                    dataType: "json",
+                    success: function (res) {
+                        if (res && res.Status && res.Data && res.Data.length > 0) {
+                            var html = "";
+                            $.each(res.Data, function (i, st) {
+                                var theoryUrl = "/bctechadmin/StudentExamResult?examno=" + (st.EncryptedTheoryExamNo || "");
+                                var practicalUrl = "/bctechadmin/StudentExamResult?examno=" + (st.EncryptedPracticalExamNo || "");
+
+                                html += "<tr>";
+                                html += "<td class='fw-bold text-dark fs-13'>" + escapeHtml(st.StudentFullName || "-") + "</td>";
+                                html += "<td class='text-center'><span class='badge bg-light text-dark border fs-12'>" + escapeHtml(st.StudentStringEnNo || "-") + "</span></td>";
+                                html += "<td class='text-center text-secondary fs-13'>" + (st.AttemptQuestion ?? 0) + "</td>";
+                                html += "<td class='text-center text-secondary fs-13'>" + (st.NotAttemptQuestion ?? 0) + "</td>";
+                                html += "<td class='text-center text-success fw-semibold fs-13'>" + (st.CorrectAnswer ?? 0) + "</td>";
+                                html += "<td class='text-center text-danger fw-semibold fs-13'>" + (st.WrongAnswer ?? 0) + "</td>";
+                                html += "<td class='text-center'><span class='badge bg-success-subtle text-success fw-bold px-2 py-1 fs-13'>" + (st.TheoryExamMark ?? 0) + "</span></td>";
+                                html += "<td class='text-center'><span class='badge bg-primary-subtle text-primary fw-bold px-2 py-1 fs-13'>" + (st.PracticalExamMark ?? 0) + "</span></td>";
+
+                                // Theory Exam Detail Link
+                                html += "<td class='text-center'>";
+                                if (st.EncryptedTheoryExamNo) {
+                                    html += "<a href='" + theoryUrl + "' target='_blank' class='op-icon-btn op-btn-success' title='View Theory Exam Sheet'><i class='ri-questionnaire-line fs-16'></i></a>";
+                                } else {
+                                    html += "<span class='text-muted'>-</span>";
+                                }
+                                html += "</td>";
+
+                                // Practical Exam Detail Link
+                                html += "<td class='text-center'>";
+                                if (st.EncryptedPracticalExamNo) {
+                                    html += "<a href='" + practicalUrl + "' target='_blank' class='op-icon-btn op-btn-primary' title='View Practical Exam Sheet'><i class='ri-file-pdf-2-line fs-16'></i></a>";
+                                } else {
+                                    html += "<span class='text-muted'>-</span>";
+                                }
+                                html += "</td>";
+
+                                html += "</tr>";
+                            });
+                            $("#tblModalExamResultDetailBody").html(html);
+                        } else {
+                            $("#tblModalExamResultDetailBody").html(
+                                "<tr><td colspan='10' class='text-center text-muted py-4'>No student exam result details found.</td></tr>"
+                            );
+                        }
+                    },
+                    error: function () {
+                        $("#tblModalExamResultDetailBody").html(
+                            "<tr><td colspan='10' class='text-center text-danger py-4'>Error loading student exam result details.</td></tr>"
+                        );
+                    }
+                });
+            }
+
+            function RenderPagination(totalRecords, currentPage, pageSize) {
+                var totalPages = Math.ceil(totalRecords / pageSize);
+
+                var startEntry = (currentPage - 1) * pageSize + 1;
+                var endEntry = Math.min(currentPage * pageSize, totalRecords);
+
+                if (totalRecords === 0) {
+                    $("#lblShowing").text("Showing 0 to 0 of 0 entries");
+                } else {
+                    $("#lblShowing").text("Showing " + startEntry + " to " + endEntry + " of " + totalRecords + " entries");
+                }
+
+                var paginationHtml = "";
+
+                if (currentPage > 1) {
+                    paginationHtml += "<li class='page-item'><a class='page-link' href='javascript:void(0);' onclick='GetStudentExamResultList(" + (currentPage - 1) + ")'>Previous</a></li>";
+                } else {
+                    paginationHtml += "<li class='page-item disabled'><a class='page-link' href='javascript:void(0);'>Previous</a></li>";
+                }
+
+                var startPage = Math.max(1, currentPage - 2);
+                var endPage = Math.min(totalPages, currentPage + 2);
+
+                for (var i = startPage; i <= endPage; i++) {
+                    if (i === currentPage) {
+                        paginationHtml += "<li class='page-item active'><a class='page-link' href='javascript:void(0);'>" + i + "</a></li>";
+                    } else {
+                        paginationHtml += "<li class='page-item'><a class='page-link' href='javascript:void(0);' onclick='GetStudentExamResultList(" + i + ")'>" + i + "</a></li>";
+                    }
+                }
+
+                if (currentPage < totalPages) {
+                    paginationHtml += "<li class='page-item'><a class='page-link' href='javascript:void(0);' onclick='GetStudentExamResultList(" + (currentPage + 1) + ")'>Next</a></li>";
+                } else {
+                    paginationHtml += "<li class='page-item disabled'><a class='page-link' href='javascript:void(0);'>Next</a></li>";
+                }
+
+                $("#pagination").html(paginationHtml);
+            }
+
+            function SendExamResultMail(id) {
+                if (!id) return;
+
+                Swal.fire({
+                    title: 'Send Result Email?',
+                    text: "Do you want to send exam result notifications to students for this exam?",
+                    icon: 'question',
+                    showCancelButton: true,
+                    confirmButtonColor: '#0d6efd',
+                    cancelButtonColor: '#6c757d',
+                    confirmButtonText: 'Yes, send it!'
+                }).then((result) => {
+                    if (result.isConfirmed) {
+                        $.ajax({
+                            type: "POST",
+                            url: "/bctechadmin/SendStudentExamResultMail",
+                            data: { id: id },
+                            dataType: "json",
+                            success: function (res) {
+                                if (res && res.Status) {
+                                    toastr.success(res.Message || "Result emails sent successfully!");
+                                } else {
+                                    Swal.fire('Error', (res ? res.Message : 'Failed to send emails.'), 'error');
+                                }
+                            },
+                            error: function () {
+                                Swal.fire('Error', 'An error occurred while sending result emails.', 'error');
+                            }
+                        });
+                    }
+                });
+            }
+
+            function escapeHtml(text) {
+                if (!text && text !== 0) return "";
+                return String(text)
+                    .replace(/&/g, "&amp;")
+                    .replace(/</g, "&lt;")
+                    .replace(/>/g, "&gt;")
+                    .replace(/"/g, "&quot;")
+                    .replace(/'/g, "&#039;");
+            }
+        </script>
+    }
+}

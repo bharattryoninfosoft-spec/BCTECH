@@ -2172,8 +2172,22 @@
                 data: { SearchText: "", PageNumber: 1, PageSize: 100 },
                 dataType: "json",
                 success: function (res) {
-                    var batchList = res.Data || res;
-                    RenderSelectOptions("ddlBatch", batchList, "BatchID", "BatchTitle", "Select Batch");
+                    var batchList = res.Data || res || [];
+                    var seen = {};
+                    var uniqueBatches = [];
+                    $.each(batchList, function (i, item) {
+                        var title = (item.BatchTitle || "").trim();
+                        var start = (item.BatchTimeStartStr && item.BatchTimeStartStr !== "-") ? item.BatchTimeStartStr.trim() : "";
+                        var end = (item.BatchTimeEndStr && item.BatchTimeEndStr !== "-") ? item.BatchTimeEndStr.trim() : "";
+                        var displayTitle = (start && end) ? (title + " (" + start + " - " + end + ")") : title;
+                        var key = displayTitle.toLowerCase();
+                        if (key && !seen[key]) {
+                            seen[key] = true;
+                            item.BatchDisplayTitle = displayTitle;
+                            uniqueBatches.push(item);
+                        }
+                    });
+                    RenderSelectOptions("ddlBatch", uniqueBatches, "BatchID", "BatchDisplayTitle", "Select Batch");
                     if (selectedBatchID) {
                         $("#ddlBatch").val(selectedBatchID).trigger("change.select2");
                     }

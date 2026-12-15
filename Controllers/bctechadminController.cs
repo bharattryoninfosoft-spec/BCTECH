@@ -2,7 +2,6 @@ using BCTechERP.Models;
 using BCTECHERP.Filters;
 using BCTECHERP.Models;
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Configuration;
 using System.Data;
@@ -1050,6 +1049,7 @@ namespace BCTECHERP.Controllers
             ViewData["PageTitle"] = "Branch Master";
             return View();
         }
+
         public JsonResult GetBranchList()
         {
             string cs = ConfigurationManager.ConnectionStrings["con"].ConnectionString;
@@ -1063,12 +1063,15 @@ namespace BCTECHERP.Controllers
                             B.*,
                             U.UserID,
                             U.Username,
-                            U.ProfilePhoto
+                            U.FirstName +' ' + U.MiddleName+' ' + U.LastName as UserHead,
+                            U.ProfilePhoto as UserPhoto, 
+	                        UM.FirstName +' ' + UM.MiddleName+' ' + UM.LastName as BranchHead, UM.ProfilePhoto as HeadProfilePhoto
                         FROM BranchMaster B
                         LEFT JOIN BranchUserMaster BU
                             ON B.BranchID = BU.BranchID
                         LEFT JOIN UserMaster U
                             ON BU.UserID = U.UserID
+                        LEFT JOIN UserMaster UM ON B.BranchHeadUserID = UM.UserID
                         WHERE B.IsActive = 1
                         ORDER BY B.BranchName, U.Username", con);
 
@@ -1090,6 +1093,14 @@ namespace BCTECHERP.Controllers
                         EmailAddress = g.First()["EmailAddress"].ToString(),
                         IsActive = Convert.ToBoolean(g.First()["IsActive"]),
 
+                        BranchHead = g.First()["BranchHead"] == DBNull.Value
+                            ? ""
+                            : g.First()["BranchHead"].ToString(),
+
+                        HeadProfilePhoto = g.First()["HeadProfilePhoto"] == DBNull.Value
+                            ? ""
+                            : g.First()["HeadProfilePhoto"].ToString(),
+
                         EditEncryptedID = Encrypt(g.First()["BranchID"].ToString() + "|E"),
                         ViewEncryptedID = Encrypt(g.First()["BranchID"].ToString() + "|V"),
                         EncryptedBranchID = Encrypt(g.First()["BranchID"].ToString()),
@@ -1100,7 +1111,8 @@ namespace BCTECHERP.Controllers
                             {
                                 UserID = Convert.ToInt32(x["UserID"]),
                                 Username = x["Username"].ToString(),
-                                ProfilePhoto = x["ProfilePhoto"] == DBNull.Value ? "" : x["ProfilePhoto"].ToString()
+                                UserHead = x["UserHead"].ToString(),
+                                UserPhoto = x["UserPhoto"] == DBNull.Value ? "" : x["UserPhoto"].ToString()
                             }).ToList()
                     }).ToList();
 
@@ -1120,24 +1132,70 @@ namespace BCTECHERP.Controllers
 
             using (SqlConnection con = new SqlConnection(cs))
             {
-                string query = @"
-                               SELECT
-                            U.UserID,
-                            U.Username,
-                            U.MobileNo,
-                            U.EmailAddress,
-                            U.ProfilePhoto,
-                            CASE
-                                WHEN BU.UserID IS NULL THEN 0
-                                ELSE 1
-                            END AS IsAssigned
-                        FROM UserMaster U
-                        LEFT JOIN BranchUserMaster BU
-                            ON U.UserID = BU.UserID
-                           AND BU.BranchID = @BranchID
-                        WHERE U.UserCategory='Staff'
-                          AND U.IsActive=1
-                        ORDER BY U.Username";
+                //string query = @"
+                //               SELECT
+                //            U.UserID,
+                //            U.Username,
+                //            U.MobileNo,
+                //            U.EmailAddress,
+                //            U.ProfilePhoto,
+                //            U.FirstName +' ' + U.MiddleName+' ' + U.LastName as StaffName,
+                //            CASE
+                //                WHEN BU.UserID IS NULL THEN 0
+                //                ELSE 1
+                //            END AS IsAssigned
+                //        FROM UserMaster U
+                //        LEFT JOIN BranchUserMaster BU
+                //            ON U.UserID = BU.UserID
+                //           AND BU.BranchID = @BranchID
+                //        WHERE U.UserCategory='Staff'
+                //          AND U.IsActive=1
+                //        ORDER BY U.Username";
+
+
+                string query = @"SELECT
+                                U.UserID,
+                                U.Username,
+                                U.MobileNo,
+                                U.EmailAddress,
+                                U.ProfilePhoto,
+
+                                LTRIM(RTRIM(
+                                    ISNULL(U.FirstName, '') + ' ' +
+                                    ISNULL(U.MiddleName, '') + ' ' +
+                                    ISNULL(U.LastName, '')
+                                )) AS StaffName,
+
+                                CASE
+                                    WHEN EXISTS
+                                    (
+                                        SELECT 1
+                                        FROM BranchUserMaster BU
+                                        WHERE BU.UserID = U.UserID
+                                          AND BU.BranchID = @BranchID
+                                    )
+                                    THEN 1
+                                    ELSE 0
+                                END AS IsAssigned,
+
+                                ISNULL(BUM.BranchName, '') AS BranchName
+
+                            FROM UserMaster U
+
+                            OUTER APPLY
+                            (
+                                SELECT
+                                    STRING_AGG(BM.BranchName, ', ') AS BranchName
+                                FROM BranchUserMaster BU
+                                INNER JOIN BranchMaster BM
+                                    ON BU.BranchID = BM.BranchID
+                                WHERE BU.UserID = U.UserID
+                            ) BUM
+
+                            WHERE U.UserCategory = 'Staff'
+                              AND U.IsActive = 1
+
+                            ORDER BY U.Username;";
 
                 SqlCommand cmd = new SqlCommand(query, con);
                 cmd.Parameters.AddWithValue("@BranchID", BranchID);
@@ -1155,6 +1213,8 @@ namespace BCTECHERP.Controllers
                         MobileNo = dr["MobileNo"].ToString(),
                         EmailAddress = dr["EmailAddress"].ToString(),
                         ProfilePhoto = dr["ProfilePhoto"].ToString(),
+                        StaffName = dr["StaffName"].ToString(),
+                        BranchName = dr["BranchName"].ToString(),
                         IsAssigned = Convert.ToBoolean(dr["IsAssigned"])
                     });
                 }
@@ -1166,15 +1226,17 @@ namespace BCTECHERP.Controllers
                 Data = list
             }, JsonRequestBehavior.AllowGet);
         }
+
         [HttpGet]
         public JsonResult GetBranchHeadUsers()
         {
             using (SqlConnection con = new SqlConnection(ConfigurationManager.ConnectionStrings["con"].ConnectionString))
             {
-                string query = @"SELECT UserID, Username
-                         FROM UserMaster
-                         WHERE UserCategory = 'Branch Head'
-                         ORDER BY Username";
+                string query = @"SELECT UserID, Username, FirstName, MiddleName, LastName, BM.BranchName
+                                FROM UserMaster UM
+                                LEFT JOIN BranchMaster BM ON UM.UserID = BM.BranchHeadUserID
+                                WHERE UserCategory = 'Branch Head'
+                                ORDER BY FirstName";
 
                 SqlCommand cmd = new SqlCommand(query, con);
                 con.Open();
@@ -1188,7 +1250,10 @@ namespace BCTECHERP.Controllers
                     list.Add(new
                     {
                         UserID = dr["UserID"],
-                        Username = dr["Username"].ToString()
+                        FirstName = dr["FirstName"].ToString(),
+                        MiddleName = dr["MiddleName"].ToString(),
+                        LastName = dr["LastName"].ToString(),
+                        BranchName = dr["BranchName"].ToString()
                     });
                 }
 
@@ -1507,74 +1572,223 @@ namespace BCTECHERP.Controllers
         [HttpPost]
         public JsonResult AssignStaff(int BranchID, int[] StaffIDs)
         {
-            string cs = ConfigurationManager.ConnectionStrings["con"].ConnectionString;
-
-            using (SqlConnection con = new SqlConnection(cs))
+            try
             {
-                con.Open();
+                string cs = ConfigurationManager.ConnectionStrings["con"].ConnectionString;
 
-                // 1. Delete Unchecked Staff
-                if (StaffIDs != null && StaffIDs.Length > 0)
+                using (SqlConnection con = new SqlConnection(cs))
                 {
-                    string ids = string.Join(",", StaffIDs);
+                    con.Open();
 
-                    SqlCommand deleteCmd = new SqlCommand(@"
-                DELETE FROM BranchUserMaster
-                WHERE BranchID = @BranchID
-                AND UserID NOT IN (" + ids + ")", con);
-
-                    deleteCmd.Parameters.AddWithValue("@BranchID", BranchID);
-                    deleteCmd.ExecuteNonQuery();
-                }
-                else
-                {
-                    // Agar kuch bhi select nahi kiya to sab delete
-                    SqlCommand deleteAll = new SqlCommand(@"
-                DELETE FROM BranchUserMaster
-                WHERE BranchID=@BranchID", con);
-
-                    deleteAll.Parameters.AddWithValue("@BranchID", BranchID);
-                    deleteAll.ExecuteNonQuery();
-                }
-
-                // 2. Insert New Staff
-                if (StaffIDs != null)
-                {
-                    foreach (int userId in StaffIDs)
+                    // 0. Check if any removed staff is currently assigned to a course in this Branch
+                    string checkRemovedQuery;
+                    if (StaffIDs != null && StaffIDs.Length > 0)
                     {
-                        SqlCommand checkCmd = new SqlCommand(@"
-                    SELECT COUNT(*)
-                    FROM BranchUserMaster
-                    WHERE BranchID=@BranchID
-                    AND UserID=@UserID", con);
+                        var paramNames = StaffIDs.Select((id, idx) => "@KeepId" + idx).ToList();
+                        string inClause = string.Join(",", paramNames);
 
-                        checkCmd.Parameters.AddWithValue("@BranchID", BranchID);
-                        checkCmd.Parameters.AddWithValue("@UserID", userId);
+                        checkRemovedQuery = $@"
+                    SELECT DISTINCT
+                        LTRIM(RTRIM(CONCAT(UM.FirstName, ' ', UM.MiddleName, ' ', UM.LastName))) AS StaffName,
+                        CASE 
+                            WHEN ISNULL(CM.CourseCode, '') <> '' THEN CM.CourseCode + ' - ' + ISNULL(CM.CourseTitle, '')
+                            ELSE ISNULL(CM.CourseTitle, 'Unknown Course')
+                        END AS CourseDisplay
+                    FROM StaffStudentTransfer SST
+                    INNER JOIN UserMaster UM ON SST.StaffUserID = UM.UserID
+                    INNER JOIN CourseMaster CM ON SST.CourseID = CM.CourseID
+                    WHERE SST.BranchID = @BranchID
+                      AND SST.StaffUserID NOT IN ({inClause})";
+                    }
+                    else
+                    {
+                        checkRemovedQuery = @"
+                    SELECT DISTINCT
+                        LTRIM(RTRIM(CONCAT(UM.FirstName, ' ', UM.MiddleName, ' ', UM.LastName))) AS StaffName,
+                        CASE 
+                            WHEN ISNULL(CM.CourseCode, '') <> '' THEN CM.CourseCode + ' - ' + ISNULL(CM.CourseTitle, '')
+                            ELSE ISNULL(CM.CourseTitle, 'Unknown Course')
+                        END AS CourseDisplay
+                    FROM StaffStudentTransfer SST
+                    INNER JOIN UserMaster UM ON SST.StaffUserID = UM.UserID
+                    INNER JOIN CourseMaster CM ON SST.CourseID = CM.CourseID
+                    WHERE SST.BranchID = @BranchID";
+                    }
 
-                        int count = Convert.ToInt32(checkCmd.ExecuteScalar());
-
-                        if (count == 0)
+                    using (SqlCommand chkCmd = new SqlCommand(checkRemovedQuery, con))
+                    {
+                        chkCmd.Parameters.AddWithValue("@BranchID", BranchID);
+                        if (StaffIDs != null && StaffIDs.Length > 0)
                         {
-                            SqlCommand insertCmd = new SqlCommand(@"
-                        INSERT INTO BranchUserMaster
-                        (BranchID,UserID)
-                        VALUES
-                        (@BranchID,@UserID)", con);
+                            for (int i = 0; i < StaffIDs.Length; i++)
+                            {
+                                chkCmd.Parameters.AddWithValue("@KeepId" + i, StaffIDs[i]);
+                            }
+                        }
 
-                            insertCmd.Parameters.AddWithValue("@BranchID", BranchID);
-                            insertCmd.Parameters.AddWithValue("@UserID", userId);
+                        var blockedList = new List<string>();
+                        using (SqlDataReader dr = chkCmd.ExecuteReader())
+                        {
+                            while (dr.Read())
+                            {
+                                blockedList.Add($"{dr["StaffName"]} ({dr["CourseDisplay"]})");
+                            }
+                        }
 
-                            insertCmd.ExecuteNonQuery();
+                        if (blockedList.Count > 0)
+                        {
+                            return Json(new
+                            {
+                                Status = 0,
+                                Message = "Cannot remove staff assigned to courses: " + string.Join(", ", blockedList) + ". Please move their students to another staff first."
+                            });
+                        }
+                    }
+
+                    // 1. Delete Unchecked Staff
+                    if (StaffIDs != null && StaffIDs.Length > 0)
+                    {
+                        var delParams = StaffIDs.Select((id, idx) => "@DelKeep" + idx).ToList();
+                        string delInClause = string.Join(",", delParams);
+
+                        using (SqlCommand deleteCmd = new SqlCommand($@"
+                    DELETE FROM BranchUserMaster
+                    WHERE BranchID = @BranchID
+                      AND UserID NOT IN ({delInClause})", con))
+                        {
+                            deleteCmd.Parameters.AddWithValue("@BranchID", BranchID);
+                            for (int i = 0; i < StaffIDs.Length; i++)
+                            {
+                                deleteCmd.Parameters.AddWithValue("@DelKeep" + i, StaffIDs[i]);
+                            }
+                            deleteCmd.ExecuteNonQuery();
+                        }
+                    }
+                    else
+                    {
+                        using (SqlCommand deleteAll = new SqlCommand(@"
+                    DELETE FROM BranchUserMaster
+                    WHERE BranchID = @BranchID", con))
+                        {
+                            deleteAll.Parameters.AddWithValue("@BranchID", BranchID);
+                            deleteAll.ExecuteNonQuery();
+                        }
+                    }
+
+                    // 2. Insert New Staff
+                    if (StaffIDs != null)
+                    {
+                        foreach (int userId in StaffIDs)
+                        {
+                            using (SqlCommand checkCmd = new SqlCommand(@"
+                        SELECT COUNT(*)
+                        FROM BranchUserMaster
+                        WHERE BranchID = @BranchID
+                          AND UserID = @UserID", con))
+                            {
+                                checkCmd.Parameters.AddWithValue("@BranchID", BranchID);
+                                checkCmd.Parameters.AddWithValue("@UserID", userId);
+
+                                int count = Convert.ToInt32(checkCmd.ExecuteScalar());
+
+                                if (count == 0)
+                                {
+                                    using (SqlCommand insertCmd = new SqlCommand(@"
+                                INSERT INTO BranchUserMaster (BranchID, UserID)
+                                VALUES (@BranchID, @UserID)", con))
+                                    {
+                                        insertCmd.Parameters.AddWithValue("@BranchID", BranchID);
+                                        insertCmd.Parameters.AddWithValue("@UserID", userId);
+                                        insertCmd.ExecuteNonQuery();
+                                    }
+                                }
+                            }
                         }
                     }
                 }
-            }
 
-            return Json(new
+                return Json(new
+                {
+                    Status = 1,
+                    Message = "Staff updated successfully."
+                });
+            }
+            catch (Exception ex)
             {
-                Status = 1,
-                Message = "Staff updated successfully."
-            });
+                return Json(new
+                {
+                    Status = 0,
+                    Message = ex.Message
+                });
+            }
+        }
+        [HttpGet]
+        public JsonResult CheckStaffAssignedCoursesInBranch(int BranchID, int UserID)
+        {
+            try
+            {
+                string cs = ConfigurationManager.ConnectionStrings["con"].ConnectionString;
+                var courses = new List<string>();
+                string staffName = "";
+
+                using (SqlConnection con = new SqlConnection(cs))
+                {
+                    con.Open();
+
+                    string query = @"
+                SELECT DISTINCT
+                    LTRIM(RTRIM(
+                        REPLACE(
+                            ISNULL(UM.FirstName, '') + ' ' +
+                            ISNULL(UM.MiddleName, '') + ' ' +
+                            ISNULL(UM.LastName, ''),
+                            '  ', ' '
+                        )
+                    )) AS StaffName,
+                    CASE 
+                        WHEN ISNULL(CM.CourseCode, '') <> '' THEN CM.CourseCode + ' - ' + ISNULL(CM.CourseTitle, '')
+                        ELSE ISNULL(CM.CourseTitle, 'Unknown Course')
+                    END AS CourseDisplay
+                FROM StaffStudentTransfer SST
+                INNER JOIN CourseMaster CM ON SST.CourseID = CM.CourseID
+                INNER JOIN UserMaster UM ON SST.StaffUserID = UM.UserID
+                WHERE SST.BranchID = @BranchID
+                  AND SST.StaffUserID = @UserID
+                ORDER BY CourseDisplay";
+
+                    using (SqlCommand cmd = new SqlCommand(query, con))
+                    {
+                        cmd.Parameters.AddWithValue("@BranchID", BranchID);
+                        cmd.Parameters.AddWithValue("@UserID", UserID);
+
+                        using (SqlDataReader dr = cmd.ExecuteReader())
+                        {
+                            while (dr.Read())
+                            {
+                                staffName = dr["StaffName"].ToString();
+                                courses.Add(dr["CourseDisplay"].ToString());
+                            }
+                        }
+                    }
+                }
+
+                return Json(new
+                {
+                    Status = 1,
+                    IsAssignedToCourse = courses.Count > 0,
+                    StaffName = staffName,
+                    Courses = courses
+                }, JsonRequestBehavior.AllowGet);
+            }
+            catch (Exception ex)
+            {
+                return Json(new
+                {
+                    Status = 0,
+                    IsAssignedToCourse = false,
+                    Message = ex.Message
+                }, JsonRequestBehavior.AllowGet);
+            }
         }
         #endregion
         #region UserMaster
@@ -1755,20 +1969,14 @@ namespace BCTECHERP.Controllers
 
                     if (loginUserCategory == "Admin")
                     {
-                        cmd.CommandText = @"
-                    SELECT *
-                    FROM UserMaster
-                    ORDER BY UserID DESC";
+                        cmd.CommandText = @" SELECT *  FROM UserMaster  ORDER BY UserID DESC";
                     }
                     else if (loginUserCategory == "Branch Head")
                     {
                         cmd.CommandText = @"
-                    SELECT DISTINCT U.*
-                    FROM UserMaster U
-                    INNER JOIN BranchUserMaster BU
-                        ON U.UserID = BU.UserID
-                    INNER JOIN BranchMaster B
-                        ON BU.BranchID = B.BranchID
+                    SELECT DISTINCT U.* FROM UserMaster U
+                    INNER JOIN BranchUserMaster BU ON U.UserID = BU.UserID
+                    INNER JOIN BranchMaster B ON BU.BranchID = B.BranchID
                     WHERE B.BranchHeadUserID = @LoginUserID
                       AND U.UserCategory = 'Staff'
                     ORDER BY U.UserID DESC";
@@ -1777,10 +1985,7 @@ namespace BCTECHERP.Controllers
                     }
                     else
                     {
-                        cmd.CommandText = @"
-                    SELECT *
-                    FROM UserMaster
-                    WHERE 1 = 0";
+                        cmd.CommandText = @"SELECT *  FROM UserMaster WHERE 1 = 0";
                     }
 
                     SqlDataReader dr = cmd.ExecuteReader();
@@ -1799,10 +2004,7 @@ namespace BCTECHERP.Controllers
                             MiddleName = dr["MiddleName"].ToString(),
                             LastName = dr["LastName"].ToString(),
                             Gender = dr["Gender"].ToString(),
-                            DateOfBirth = dr["DateOfBirth"] == DBNull.Value
-                                ? (DateTime?)null
-                                : Convert.ToDateTime(dr["DateOfBirth"]),
-
+                            DateOfBirth = dr["DateOfBirth"] == DBNull.Value ? (DateTime?)null : Convert.ToDateTime(dr["DateOfBirth"]),
                             MobileNo = dr["MobileNo"].ToString(),
                             AlternateMobileNo = dr["AlternateMobileNo"].ToString(),
                             EmailAddress = dr["EmailAddress"].ToString(),
@@ -2020,6 +2222,29 @@ Getdate(),
                     else
                     {
                         //-------------------------
+                        // CHECK BEFORE DEACTIVATING STAFF
+                        //-------------------------
+                        if (!obj.IsActive)
+                        {
+                            using (SqlCommand chkAssign = new SqlCommand(@"
+                                    SELECT COUNT(1) 
+                                    FROM StaffStudentTransfer 
+                                    WHERE StaffUserID = @UserID", con))
+                            {
+                                chkAssign.Parameters.AddWithValue("@UserID", obj.UserID);
+                                int assignedCount = Convert.ToInt32(chkAssign.ExecuteScalar());
+
+                                if (assignedCount > 0)
+                                {
+                                    return Json(new
+                                    {
+                                        Status = 0,
+                                        Message = $"This staff currently has {assignedCount} student/course assignment(s). Please move assigned students to another staff before deactivating."
+                                    });
+                                }
+                            }
+                        }
+                        //-------------------------
                         // UPDATE
                         //-------------------------
 
@@ -2140,7 +2365,7 @@ Getdate(),
                                                  EndDate,
                                                  IsDefault
                                           FROM FinancialYearMaster
-                                          ORDER BY FinancialYearID DESC", con);
+                                          ORDER BY StartDate DESC", con);
 
                 SqlDataReader dr = cmd.ExecuteReader();
 
@@ -3682,9 +3907,21 @@ Getdate(),
             List<StudentFeeReceiptModel> list = new List<StudentFeeReceiptModel>();
             int totalRecords = 0;
 
+            int branchId = 0;
+            if (Request.Cookies["BranchID"] != null)
+            {
+                int.TryParse(Request.Cookies["BranchID"].Value, out branchId);
+            }
+            if (branchId == 0 && Session["BranchID"] != null)
+            {
+                int.TryParse(Session["BranchID"].ToString(), out branchId);
+            }
+
             using (SqlConnection con = new SqlConnection(CS))
             {
                 con.Open();
+
+                string branchCondition = branchId > 0 ? " AND ISNULL(NULLIF(r.BranchID, 0), s.BranchID) = @BranchID " : "";
 
                 string searchCondition = "";
                 if (!string.IsNullOrWhiteSpace(searchText))
@@ -3702,9 +3939,13 @@ Getdate(),
                                      LEFT JOIN StudentMaster s ON r.StudentID = s.StudentID
                                      LEFT JOIN PaymentTypeMaster p ON r.PaymentTypeID = p.PaymentTypeID
                                      LEFT JOIN FeesTypeMaster f ON r.FeesTypeID = f.FeesTypeID
-                                     WHERE 1=1 {searchCondition}";
+                                     WHERE 1=1 {branchCondition} {searchCondition}";
 
                 SqlCommand countCmd = new SqlCommand(countQuery, con);
+                if (branchId > 0)
+                {
+                    countCmd.Parameters.AddWithValue("@BranchID", branchId);
+                }
                 if (!string.IsNullOrWhiteSpace(searchText))
                 {
                     countCmd.Parameters.AddWithValue("@Search", "%" + searchText.Trim() + "%");
@@ -3742,13 +3983,17 @@ Getdate(),
                                   LEFT JOIN FeesTypeMaster f ON r.FeesTypeID = f.FeesTypeID
                                   LEFT JOIN UserMaster u ON r.ReceivedByUserID = u.UserID
                                   LEFT JOIN BranchMaster b ON r.BranchID = b.BranchID
-                                  WHERE 1=1 {searchCondition}
+                                  WHERE 1=1 {branchCondition} {searchCondition}
                                   ORDER BY r.StudentFeeReceiptID DESC
                                   OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY";
 
                 SqlCommand cmd = new SqlCommand(query, con);
                 cmd.Parameters.AddWithValue("@Offset", offset);
                 cmd.Parameters.AddWithValue("@PageSize", pageSize);
+                if (branchId > 0)
+                {
+                    cmd.Parameters.AddWithValue("@BranchID", branchId);
+                }
                 if (!string.IsNullOrWhiteSpace(searchText))
                 {
                     cmd.Parameters.AddWithValue("@Search", "%" + searchText.Trim() + "%");
@@ -4468,10 +4713,22 @@ Getdate(),
         public JsonResult GetStudentDropdownForReceipt(int currentReceiptStudentId = 0)
         {
             List<object> list = new List<object>();
+
+            int branchId = 0;
+            if (Request.Cookies["BranchID"] != null)
+            {
+                int.TryParse(Request.Cookies["BranchID"].Value, out branchId);
+            }
+            if (branchId == 0 && Session["BranchID"] != null)
+            {
+                int.TryParse(Session["BranchID"].ToString(), out branchId);
+            }
+
             using (SqlConnection con = new SqlConnection(CS))
             {
                 con.Open();
-                string query = @"SELECT
+                string branchCondition = branchId > 0 ? " AND s.BranchID = @BranchID " : "";
+                string query = $@"SELECT
                                     s.StudentID,
                                     ISNULL(s.StudentFullName, '') AS StudentFullName,
                                     ISNULL(s.StudentStringEnrollmentNo, '') AS StudentEnrollmentNo,
@@ -4491,11 +4748,16 @@ Getdate(),
                                       FROM StudentFeeReceipt 
                                       WHERE StudentID = s.StudentID
                                   ) rec
-                                  WHERE (inst.TotalFee = 0 OR (inst.TotalFee - rec.TotalReceived) > 0.01 OR s.StudentID = @CurrentReceiptStudentID)
+                                  WHERE ISNULL(s.IsActive, 1) = 1 {branchCondition}
+                                    AND (inst.TotalFee = 0 OR (inst.TotalFee - rec.TotalReceived) > 0.01 OR s.StudentID = @CurrentReceiptStudentID)
                                   ORDER BY s.StudentFullName ASC";
 
                 SqlCommand cmd = new SqlCommand(query, con);
                 cmd.Parameters.AddWithValue("@CurrentReceiptStudentID", currentReceiptStudentId);
+                if (branchId > 0)
+                {
+                    cmd.Parameters.AddWithValue("@BranchID", branchId);
+                }
                 SqlDataReader dr = cmd.ExecuteReader();
                 while (dr.Read())
                 {
@@ -4523,7 +4785,12 @@ Getdate(),
                     });
                 }
             }
-            return Json(list, JsonRequestBehavior.AllowGet);
+            return new JsonResult
+            {
+                Data = list,
+                JsonRequestBehavior = JsonRequestBehavior.AllowGet,
+                MaxJsonLength = int.MaxValue
+            };
         }
 
         [HttpGet]
@@ -5892,6 +6159,7 @@ ORDER BY CourseTitle", con);
 
         public ActionResult MaterialCategoryMaster()
         {
+
             ViewData["ParentMenu"] = "Inventory";
             ViewData["PageTitle"] = "Material Category Master";
             return View();
@@ -8408,63 +8676,212 @@ ORDER BY CourseTitle", con);
         /// <summary>
         /// Renders the Create / Edit / View Student Enquiry Form.
         /// </summary>
-        public ActionResult CreateStudentEnquiry(string id = "", string mode = "A")
+        // 1. CreateStudentEnquiry GET Action -> Pass LoggedInBranchID & LoggedInUserID
+        [HttpGet]
+        public ActionResult CreateStudentEnquiry(string id = "", string mode = "")
         {
-            int studentEnquiryID = 0;
-            string currentMode = mode;
+            int userId = 0;
+            int branchId = 0;
 
-            if (!string.IsNullOrEmpty(id))
+            // 1. Check Session first
+            if (Session["UserID"] != null) int.TryParse(Session["UserID"].ToString(), out userId);
+            if (Session["BranchID"] != null) int.TryParse(Session["BranchID"].ToString(), out branchId);
+
+            // 2. Check Request.Cookies (Active Campus / Login Cookie)
+            string[] branchCookieKeys = { "BranchID", "ActiveBranchID", "SelectedBranchID", "CampusID", "branch_id" };
+            foreach (string key in branchCookieKeys)
             {
-                try
+                if (Request.Cookies[key] != null && !string.IsNullOrWhiteSpace(Request.Cookies[key].Value))
                 {
-                    string decryptedValue = Decrypt(id);
-                    if (!string.IsNullOrEmpty(decryptedValue))
+                    string val = Server.UrlDecode(Request.Cookies[key].Value);
+                    // Support multi-key cookie (e.g., BranchID=4&UserID=12) or plain int
+                    if (Request.Cookies[key].HasKeys && Request.Cookies[key]["BranchID"] != null)
                     {
-                        string[] parts = decryptedValue.Split('|');
-                        studentEnquiryID = Convert.ToInt32(parts[0]);
-                        if (parts.Length > 1 && !string.IsNullOrEmpty(parts[1]))
+                        int.TryParse(Request.Cookies[key]["BranchID"], out branchId);
+                    }
+                    else if (int.TryParse(val, out int parsedBId) && parsedBId > 0)
+                    {
+                        branchId = parsedBId;
+                    }
+                    if (branchId > 0) break;
+                }
+            }
+
+            // Check composite auth/admin cookies if BranchID or UserID is still 0
+            string[] compositeCookieNames = { "BCTechAdmin", "AdminLogin", "UserInfo", "LoginCookie", "bctech" };
+            foreach (string cName in compositeCookieNames)
+            {
+                HttpCookie c = Request.Cookies[cName];
+                if (c != null)
+                {
+                    if (branchId == 0 && c["BranchID"] != null) int.TryParse(c["BranchID"], out branchId);
+                    if (userId == 0 && c["UserID"] != null) int.TryParse(c["UserID"], out userId);
+                }
+            }
+
+            if (userId == 0 && Request.Cookies["UserID"] != null)
+            {
+                int.TryParse(Request.Cookies["UserID"].Value, out userId);
+            }
+
+            // 3. Fallback: fetch default BranchID from BranchUserMaster if still 0
+            if (branchId == 0 && userId > 0)
+            {
+                using (SqlConnection con = new SqlConnection(CS))
+                {
+                    con.Open();
+                    using (SqlCommand cmd = new SqlCommand("SELECT TOP 1 ISNULL(BranchID, 0) FROM BranchUserMaster WHERE UserID = @UserID ORDER BY BranchUserID ASC", con))
+                    {
+                        cmd.Parameters.AddWithValue("@UserID", userId);
+                        object obj = cmd.ExecuteScalar();
+                        if (obj != null && obj != DBNull.Value)
                         {
-                            currentMode = parts[1];
+                            branchId = Convert.ToInt32(obj);
                         }
                     }
                 }
-                catch
+            }
+
+            ViewBag.LoggedInUserID = userId;
+            ViewBag.LoggedInBranchID = branchId;
+            ViewBag.StudentEnquiryID = 0;
+            ViewBag.Mode = mode;
+            ViewBag.PageTitle = mode == "V" ? "View Student Enquiry" : (!string.IsNullOrEmpty(id) ? "Edit Student Enquiry" : "Create Student Enquiry");
+
+            return View();
+        }
+
+        // 2. Branch-wise Staff Dropdown ("Enquiry Taken By" & "Follow Up By")
+        [HttpPost]
+        public JsonResult GetUserDropdownByBranch(int branchID = 0)
+        {
+            var list = new List<object>();
+
+            if (branchID <= 0)
+            {
+                return Json(list, JsonRequestBehavior.AllowGet);
+            }
+
+            using (SqlConnection con = new SqlConnection(CS))
+            {
+                string query = @"
+         SELECT DISTINCT
+                UM.UserID,
+                ISNULL(NULLIF(LTRIM(RTRIM(
+                    ISNULL(UM.FirstName, '') +
+                    CASE WHEN ISNULL(UM.MiddleName, '') <> '' THEN ' ' + UM.MiddleName ELSE '' END +
+                    CASE WHEN ISNULL(UM.LastName, '') <> '' THEN ' ' + UM.LastName ELSE '' END
+                )), ''), UM.UserName) AS UserName
+            FROM UserMaster UM
+            LEFT JOIN BranchUserMaster BUM 
+                ON BUM.UserID = UM.UserID AND BUM.BranchID = @BranchID
+            LEFT JOIN StaffStudentTransfer SST 
+                ON SST.StaffUserID = UM.UserID AND SST.BranchID = @BranchID
+            WHERE ISNULL(UM.IsActive, 1) = 1
+              AND (
+                    @BranchID = 0 
+                    OR BUM.BranchID IS NOT NULL 
+                    OR SST.BranchID IS NOT NULL
+                  )
+            ORDER BY UserName ASC";
+
+                using (SqlCommand cmd = new SqlCommand(query, con))
                 {
-                    studentEnquiryID = 0;
-                    currentMode = "A";
+                    cmd.Parameters.AddWithValue("@BranchID", branchID);
+                    con.Open();
+                    using (SqlDataReader rdr = cmd.ExecuteReader())
+                    {
+                        while (rdr.Read())
+                        {
+                            list.Add(new
+                            {
+                                UserID = Convert.ToInt32(rdr["UserID"]),
+                                UserName = rdr["UserName"].ToString()
+                            });
+                        }
+                    }
                 }
             }
 
-            ViewBag.EncryptedID = id ?? "";
-            ViewBag.StudentEnquiryID = studentEnquiryID;
-            ViewBag.Mode = currentMode;
+            return Json(list, JsonRequestBehavior.AllowGet);
+        }
 
-            // Fetch User ID safely from Cookie or Session
-            int loggedInUserID = 0;
-            if (Request.Cookies["UserID"] != null && !string.IsNullOrEmpty(Request.Cookies["UserID"].Value))
+        // 3. Same Courses as StudentAdmission (Active Master Courses)
+        [HttpPost]
+        public JsonResult GetCourseDropdown()
+        {
+            var list = new List<object>();
+
+            using (SqlConnection con = new SqlConnection(CS))
             {
-                int.TryParse(Request.Cookies["UserID"].Value, out loggedInUserID);
+                string query = @"
+            SELECT DISTINCT
+                CM.CourseID,
+                CM.CourseTitle,
+                ISNULL(CM.CourseFee, 0) AS CourseFee
+            FROM CourseMaster CM
+            WHERE ISNULL(CM.IsActive, 1) = 1
+            ORDER BY CM.CourseTitle ASC";
+
+                using (SqlCommand cmd = new SqlCommand(query, con))
+                {
+                    con.Open();
+                    using (SqlDataReader rdr = cmd.ExecuteReader())
+                    {
+                        while (rdr.Read())
+                        {
+                            list.Add(new
+                            {
+                                CourseID = Convert.ToInt32(rdr["CourseID"]),
+                                CourseTitle = rdr["CourseTitle"].ToString(),
+                                CourseFee = Convert.ToDecimal(rdr["CourseFee"])
+                            });
+                        }
+                    }
+                }
             }
-            ViewBag.LoggedInUserID = loggedInUserID;
 
-            ViewData["ParentMenu"] = "Student";
-            ViewData["SubMenu"] = "Student Enquiry List";
-            ViewData["SubMenuUrl"] = Url.Action("StudentEnquiryMaster", "bctechadmin");
+            return Json(list, JsonRequestBehavior.AllowGet);
+        }
 
-            switch (currentMode)
+        // 4. Fix for Duplicate Batches (DISTINCT BatchID + Branch Filter)
+        [HttpPost]
+        public JsonResult GetBatchDropdown(int branchID = 0, int courseID = 0)
+        {
+            var list = new List<object>();
+
+            using (SqlConnection con = new SqlConnection(CS))
             {
-                case "E":
-                    ViewData["PageTitle"] = "Edit Student Enquiry";
-                    break;
-                case "V":
-                    ViewData["PageTitle"] = "View Student Enquiry";
-                    break;
-                default:
-                    ViewData["PageTitle"] = "Create Student Enquiry";
-                    break;
+                string query = @"
+            SELECT DISTINCT
+                BM.BatchID,
+                BM.BatchName
+            FROM BatchMaster BM
+            WHERE ISNULL(BM.IsActive, 1) = 1
+              AND (@BranchID = 0 OR BM.BranchID = @BranchID)
+              AND (@CourseID = 0 OR BM.CourseID = @CourseID)
+            ORDER BY BM.BatchName ASC";
+
+                using (SqlCommand cmd = new SqlCommand(query, con))
+                {
+                    cmd.Parameters.AddWithValue("@BranchID", branchID);
+                    cmd.Parameters.AddWithValue("@CourseID", courseID);
+                    con.Open();
+                    using (SqlDataReader rdr = cmd.ExecuteReader())
+                    {
+                        while (rdr.Read())
+                        {
+                            list.Add(new
+                            {
+                                BatchID = Convert.ToInt32(rdr["BatchID"]),
+                                BatchName = rdr["BatchName"].ToString()
+                            });
+                        }
+                    }
+                }
             }
 
-            return View("~/Views/bctechadmin/CreateStudentEnquiry.cshtml");
+            return Json(list, JsonRequestBehavior.AllowGet);
         }
 
         public ActionResult StudentFollowUp()
@@ -9856,7 +10273,7 @@ ORDER BY CourseTitle", con);
             return View();
         }
         [HttpGet]
-        public ActionResult GetBranchBatchList(string SearchText, int PageNumber = 1, int PageSize = 10)
+        public ActionResult GetBranchBatchList(string SearchText, int PageNumber = 1, int PageSize = 10, int BranchID = 0)
         {
             try
             {
@@ -9872,10 +10289,12 @@ ORDER BY CourseTitle", con);
                 SELECT COUNT(1) 
                 FROM BranchBatchMaster bb
                 LEFT JOIN BranchMaster bm ON bb.BranchID = bm.BranchID
-                WHERE (@SearchText = '' OR bm.BranchName LIKE '%' + @SearchText + '%' OR bb.BatchTitle LIKE '%' + @SearchText + '%')";
+                WHERE (@BranchID = 0 OR bb.BranchID = @BranchID)
+                  AND (@SearchText = '' OR bm.BranchName LIKE '%' + @SearchText + '%' OR bb.BatchTitle LIKE '%' + @SearchText + '%')";
 
                     using (SqlCommand cmdCount = new SqlCommand(countQuery, con))
                     {
+                        cmdCount.Parameters.AddWithValue("@BranchID", BranchID);
                         cmdCount.Parameters.AddWithValue("@SearchText", SearchText ?? "");
                         totalRecords = Convert.ToInt32(cmdCount.ExecuteScalar());
                     }
@@ -9891,12 +10310,14 @@ ORDER BY CourseTitle", con);
                     bm.BranchName
                 FROM BranchBatchMaster bb
                 LEFT JOIN BranchMaster bm ON bb.BranchID = bm.BranchID
-                WHERE (@SearchText = '' OR bm.BranchName LIKE '%' + @SearchText + '%' OR bb.BatchTitle LIKE '%' + @SearchText + '%')
+                WHERE (@BranchID = 0 OR bb.BranchID = @BranchID)
+                  AND (@SearchText = '' OR bm.BranchName LIKE '%' + @SearchText + '%' OR bb.BatchTitle LIKE '%' + @SearchText + '%')
                 ORDER BY bb.BatchID DESC
                 OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY";
 
                     using (SqlCommand cmd = new SqlCommand(dataQuery, con))
                     {
+                        cmd.Parameters.AddWithValue("@BranchID", BranchID);
                         cmd.Parameters.AddWithValue("@SearchText", SearchText ?? "");
                         cmd.Parameters.AddWithValue("@Offset", (PageNumber - 1) * PageSize);
                         cmd.Parameters.AddWithValue("@PageSize", PageSize);
@@ -10813,6 +11234,32 @@ ORDER BY CourseTitle", con);
                 {
                     con.Open();
 
+                    // Resolve active FinancialYearID (from model -> cookie/session -> default in FinancialYearMaster)
+                    int activeFinancialYearId = model.FinancialYearID;
+                    if (activeFinancialYearId <= 0 && Request.Cookies["FinancialYearID"] != null)
+                    {
+                        int.TryParse(Request.Cookies["FinancialYearID"].Value, out activeFinancialYearId);
+                    }
+                    if (activeFinancialYearId <= 0 && Session["FinancialYearID"] != null)
+                    {
+                        int.TryParse(Session["FinancialYearID"].ToString(), out activeFinancialYearId);
+                    }
+                    if (activeFinancialYearId <= 0)
+                    {
+                        using (SqlCommand cmdFy = new SqlCommand(@"
+                            SELECT TOP 1 FinancialYearID 
+                            FROM FinancialYearMaster 
+                            ORDER BY CASE WHEN ISNULL(IsDefault, 0) = 1 THEN 0 ELSE 1 END, FinancialYearID DESC", con))
+                        {
+                            object fyObj = cmdFy.ExecuteScalar();
+                            if (fyObj != null && fyObj != DBNull.Value)
+                            {
+                                activeFinancialYearId = Convert.ToInt32(fyObj);
+                            }
+                        }
+                    }
+                    if (activeFinancialYearId <= 0) activeFinancialYearId = 1;
+
                     // Ensure StudentPhoto and StudentAadhar columns exist in StudentMaster
                     using (SqlCommand cmdInit = new SqlCommand(@"
                         IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('StudentMaster') AND name = 'StudentPhoto')
@@ -10911,7 +11358,7 @@ ORDER BY CourseTitle", con);
                             cmd.Parameters.AddWithValue("@BranchID", model.BranchID);
                             cmd.Parameters.AddWithValue("@BatchID", model.BatchID.HasValue ? (object)model.BatchID.Value : DBNull.Value);
                             cmd.Parameters.AddWithValue("@AdmissionTakenByUserID", currentUserId);
-                            cmd.Parameters.AddWithValue("@FinancialYearID", model.FinancialYearID > 0 ? model.FinancialYearID : 1);
+                            cmd.Parameters.AddWithValue("@FinancialYearID", activeFinancialYearId);
 
                             // Enrollment & Identity Properties
                             cmd.Parameters.AddWithValue("@StudentEnrollmentNo", model.StudentEnrollmentNo > 0 ? model.StudentEnrollmentNo : DateTime.Now.Ticks);
@@ -11301,17 +11748,15 @@ ORDER BY CourseTitle", con);
                                             cmdUpdate.Parameters.AddWithValue("@FeesDate", dtFeesDate.HasValue ? (object)dtFeesDate.Value : DBNull.Value);
                                             cmdUpdate.Parameters.AddWithValue("@FeesTypeID", inst.FeesTypeID.HasValue && inst.FeesTypeID.Value > 0 ? (object)inst.FeesTypeID.Value : DBNull.Value);
                                             cmdUpdate.Parameters.AddWithValue("@FeesAmount", amount);
-                                            cmdUpdate.Parameters.AddWithValue("@FinancialYearID", model.FinancialYearID > 0 ? model.FinancialYearID : 1);
+                                            cmdUpdate.Parameters.AddWithValue("@FinancialYearID", activeFinancialYearId);
                                             cmdUpdate.Parameters.AddWithValue("@FeesInstallmentID", instIdToUpdate);
                                             cmdUpdate.Parameters.AddWithValue("@StudentID", studentId);
 
                                             cmdUpdate.ExecuteNonQuery();
                                         }
                                     }
-                                }
-                                else
-                                {
-                                    // New admission: Insert all installments
+                                    {
+                                        // New admission: Insert all installments
                                         foreach (var inst in model.InstallmentList)
                                         {
                                             DateTime? dtFeesDate = null;
@@ -11330,7 +11775,7 @@ ORDER BY CourseTitle", con);
                                                 cmdInst.Parameters.AddWithValue("@FeesTypeID", inst.FeesTypeID.HasValue && inst.FeesTypeID.Value > 0 ? (object)inst.FeesTypeID.Value : DBNull.Value);
                                                 cmdInst.Parameters.AddWithValue("@FeesAmount", amount);
                                                 cmdInst.Parameters.AddWithValue("@StudentID", studentId);
-                                                cmdInst.Parameters.AddWithValue("@FinancialYearID", model.FinancialYearID > 0 ? model.FinancialYearID : 1);
+                                                cmdInst.Parameters.AddWithValue("@FinancialYearID", activeFinancialYearId);
                                                 cmdInst.Parameters.AddWithValue("@CreatedByUserID", currentUserId);
 
                                                 cmdInst.ExecuteNonQuery();
@@ -11338,6 +11783,7 @@ ORDER BY CourseTitle", con);
                                         }
                                     }
                                 }
+                            }
 
                             // 3.1 SAVE STUDENT DOCUMENTS (StudentDocuments)
                             if (studentId > 0)
@@ -11512,7 +11958,7 @@ ORDER BY CourseTitle", con);
 
                                     string autoFeeReceiptNo = string.Format("{0}{1:D4}", prefix, nextSeq);
                                     int orgId = model.OrganizationID > 0 ? model.OrganizationID : 1;
-                                    int finYearId = model.FinancialYearID > 0 ? model.FinancialYearID : 1;
+                                    int finYearId = activeFinancialYearId;
                                     int createdByUserId = currentUserId > 0 ? currentUserId : 1;
 
                                     // 5.4 Insert into StudentFeeReceipt
@@ -11598,8 +12044,8 @@ ORDER BY CourseTitle", con);
                             else
                             {
                                 return Json(new { IsSuccess = true, Message = isUpdate ? "Student details updated successfully!" : "Student admission registered successfully!", StudentID = studentId, ReceiptId = Encrypt(Convert.ToInt32(hfreceiptId).ToString()) });
-                            }                        
-                         
+                            }
+
                         }
                         catch (Exception ex)
                         {
@@ -11607,7 +12053,7 @@ ORDER BY CourseTitle", con);
                             return Json(new { IsSuccess = false, Message = "Database Error: " + ex.Message });
                         }
                     }
-                    
+
                 }
             }
             catch (Exception ex)
@@ -14493,6 +14939,7 @@ ORDER BY CourseTitle", con);
             }
         }
 
+
         [HttpGet]
         public JsonResult GetScheduleExamById(int id)
         {
@@ -14658,8 +15105,7 @@ ORDER BY CourseTitle", con);
                                 PracticalExamTime,
                                 TheoryExamTime,
                                 SecureCode,
-                                BranchID,
-                                ExamType
+                                BranchID 
                             ) VALUES (
                                 GETDATE(),
                                 @course_id,
@@ -14670,8 +15116,7 @@ ORDER BY CourseTitle", con);
                                 @PracticalExamTime,
                                 @TheoryExamTime,
                                 @SecureCode,
-                                @BranchID,
-                                @ExamType
+                                @BranchID 
                             );
                             SELECT SCOPE_IDENTITY();";
 
@@ -14686,7 +15131,7 @@ ORDER BY CourseTitle", con);
                             cmd.Parameters.AddWithValue("@TheoryExamTime", (object)model.TheoryExamTime ?? DBNull.Value);
                             cmd.Parameters.AddWithValue("@SecureCode", secureCodeVal ?? DBNull.Value);
                             cmd.Parameters.AddWithValue("@BranchID", branchId);
-                            cmd.Parameters.AddWithValue("@ExamType", (object)model.ExamType ?? DBNull.Value);
+                            //cmd.Parameters.AddWithValue("@ExamType", (object)model.ExamType ?? DBNull.Value);
 
                             object newId = cmd.ExecuteScalar();
                             return Json(new { Status = true, Message = "Schedule Exam saved successfully!", Id = newId });
@@ -14704,7 +15149,7 @@ ORDER BY CourseTitle", con);
                                 PracticalExamTime = @PracticalExamTime,
                                 TheoryExamTime = @TheoryExamTime,
                                 SecureCode = @SecureCode,
-                                ExamType = @ExamType,
+                                --ExamType = @ExamType,
                                 BranchID = ISNULL(@BranchID, BranchID)
                             WHERE ScheduleExamId = @ScheduleExamId;";
 
@@ -14720,7 +15165,7 @@ ORDER BY CourseTitle", con);
                             cmd.Parameters.AddWithValue("@TheoryExamTime", (object)model.TheoryExamTime ?? DBNull.Value);
                             cmd.Parameters.AddWithValue("@SecureCode", secureCodeVal ?? DBNull.Value);
                             cmd.Parameters.AddWithValue("@BranchID", branchId);
-                            cmd.Parameters.AddWithValue("@ExamType", (object)model.ExamType ?? DBNull.Value);
+                            //cmd.Parameters.AddWithValue("@ExamType", (object)model.ExamType ?? DBNull.Value);
 
                             int rows = cmd.ExecuteNonQuery();
                             if (rows > 0)
@@ -16763,6 +17208,11 @@ ORDER BY CourseTitle", con);
         }
 
         #endregion
+
+
+
+
+
         #region Hall Ticket
         [HttpGet]
         public ActionResult ViewHallTicketExam(int page = 1, int pageSize = 10)
@@ -16957,19 +17407,19 @@ ORDER BY CourseTitle", con);
 
                 using (System.Data.SqlClient.SqlConnection con = new System.Data.SqlClient.SqlConnection(connStr))
                 {
-                    con.Open();                    
-                        using (System.Data.SqlClient.SqlCommand cmdUser = new System.Data.SqlClient.SqlCommand("SELECT * FROM UserMaster WHERE UserID = @AdminId", con))
+                    con.Open();
+                    using (System.Data.SqlClient.SqlCommand cmdUser = new System.Data.SqlClient.SqlCommand("SELECT * FROM UserMaster WHERE UserID = @AdminId", con))
+                    {
+                        cmdUser.Parameters.Add("@AdminId", SqlDbType.VarChar, 100).Value = adminId;
+                        using (System.Data.SqlClient.SqlDataAdapter da = new System.Data.SqlClient.SqlDataAdapter(cmdUser))
                         {
-                            cmdUser.Parameters.Add("@AdminId", SqlDbType.VarChar, 100).Value = adminId;
-                            using (System.Data.SqlClient.SqlDataAdapter da = new System.Data.SqlClient.SqlDataAdapter(cmdUser))
-                            {
-                                da.Fill(dts);
-                            }
-                        }                    
+                            da.Fill(dts);
+                        }
+                    }
 
                     if (dts.Rows.Count > 0)
                     {
-                      if (dts.Columns.Contains("UserCategory") && dts.Rows[0]["UserCategory"] != DBNull.Value)
+                        if (dts.Columns.Contains("UserCategory") && dts.Rows[0]["UserCategory"] != DBNull.Value)
                             adminCategory = dts.Rows[0]["UserCategory"].ToString();
 
                         if (dts.Columns.Contains("BranchID") && dts.Rows[0]["BranchID"] != DBNull.Value)
@@ -18053,6 +18503,16 @@ ORDER BY CourseTitle", con);
         }
         #endregion
 
+
+
+
+
+
+
+        // ********************************************  Generate Secure Code & Manage Exam *****************************************
+
+
+
         #region Manage Exam Result / Secure Code
         public List<SecureCode> GetSecureCodeList(DateTime? selectedDate = null)
         {
@@ -18148,7 +18608,7 @@ ORDER BY CourseTitle", con);
             return iList;
         }
         [HttpGet]
-        public ActionResult ManageExamResult(DateTime? examDate)
+        public ActionResult ManageStudentsExam(DateTime? examDate)
         {
             DateTime utcTime = DateTime.UtcNow;
             TimeZoneInfo myZone = TimeZoneInfo.FindSystemTimeZoneById("India Standard Time");
@@ -18178,20 +18638,30 @@ ORDER BY CourseTitle", con);
 
             try
             {
-                var adminCookie = Request.Cookies["admin_id"];
-                if (adminCookie == null || string.IsNullOrWhiteSpace(adminCookie.Value))
+                string adminIdStr = GetAdminId();
+                if (string.IsNullOrWhiteSpace(adminIdStr))
                 {
+                    if (Request.IsAjaxRequest())
+                        return await Task.FromResult(Json(new { status = false, message = "Session expired." }, JsonRequestBehavior.AllowGet));
                     return Redirect("/bctechAdmin/");
                 }
 
-                string rawCookieVal = adminCookie.Value;
-                string adminIdStr = rawCookieVal.Contains("=")
-                    ? rawCookieVal.Split('=')[1]
-                    : rawCookieVal;
+                int adminId = 0;
+                int.TryParse(adminIdStr.Trim(), out adminId);
 
-                if (!int.TryParse(adminIdStr.Trim(), out int adminId))
+                int? branchId = null;
+                var branchCookie = Request.Cookies["branch_id"] ?? Request.Cookies["BranchID"];
+                if (branchCookie != null && !string.IsNullOrWhiteSpace(branchCookie.Value))
                 {
-                    return Redirect("/bctechAdmin/");
+                    string rawBranchVal = branchCookie.Value;
+                    string branchIdStr = rawBranchVal.Contains("=")
+                        ? rawBranchVal.Split('=')[1]
+                        : rawBranchVal;
+
+                    if (int.TryParse(branchIdStr.Trim(), out int parsedBranchId))
+                    {
+                        branchId = parsedBranchId;
+                    }
                 }
 
                 using (SqlConnection con = new SqlConnection(CS))
@@ -18200,9 +18670,9 @@ ORDER BY CourseTitle", con);
 
                     // 1. Load admin user details
                     string adminSql = @"
-                SELECT UserID, FirstName, LastName, Username, ProfilePhoto, UserCategory
-                FROM UserMaster
-                WHERE UserID = @AdminId";
+            SELECT UserID, FirstName, LastName, Username, ProfilePhoto, UserCategory
+            FROM UserMaster
+            WHERE UserID = @AdminId";
 
                     using (SqlCommand cmdAdmin = new SqlCommand(adminSql, con))
                     {
@@ -18214,7 +18684,7 @@ ORDER BY CourseTitle", con);
 
                             if (dts.Rows.Count > 0)
                             {
-                                string fullName = (dts.Rows[0]["FirstName"] + " " + dts.Rows[0]["LastName"]).Trim();
+                                string fullName = (dts.Rows[0]["FirstName"].ToString() + " " + dts.Rows[0]["LastName"].ToString()).Trim();
                                 ViewBag.adminname = string.IsNullOrEmpty(fullName)
                                     ? Convert.ToString(dts.Rows[0]["Username"])
                                     : fullName;
@@ -18228,18 +18698,18 @@ ORDER BY CourseTitle", con);
 
                     // 2. Load exam & course details
                     string examSql = @"
-                SELECT SE.ScheduleExamId,
-                       SE.ExamScheduleDate,
-                       SE.NoOfQuestion,
-                       SE.ExamTime,
-                       SE.ExamTotalMarks,
-                       SE.PracticalExamTime,
-                       SE.TheoryExamTime,
-                       SE.SecureCode,
-                       C.CourseTitle
-                FROM ScheduleExamMaster SE
-                LEFT JOIN CourseMaster C ON C.CourseID = SE.course_id
-                WHERE SE.ScheduleExamId = @ScheduleExamId";
+            SELECT SE.ScheduleExamId,
+                   SE.ExamScheduleDate,
+                   SE.NoOfQuestion,
+                   SE.ExamTime,
+                   SE.ExamTotalMarks,
+                   SE.PracticalExamTime,
+                   SE.TheoryExamTime,
+                   SE.SecureCode,
+                   C.CourseTitle
+            FROM ScheduleExamMaster SE
+            LEFT JOIN CourseMaster C ON C.CourseID = SE.course_id
+            WHERE SE.ScheduleExamId = @ScheduleExamId";
 
                     using (SqlCommand cmdExam = new SqlCommand(examSql, con))
                     {
@@ -18269,17 +18739,19 @@ ORDER BY CourseTitle", con);
 
                     // 3. Load hall tickets & enrolled students
                     string studentSql = @"
-                SELECT HT.HallTicketId,HT.IsGivenExam,SM.StudentStringEnrollmentNo,SM.StudentFullName,SM.Gender,SM.StudentPhoto,
-                       CASE WHEN HT.IsGivenExam = 1 THEN 'background-color: lightgreen;' WHEN HT.IsGivenExam = 2 THEN 'background-color: #caca0a73;'
-                           ELSE 'background-color: #ff8787;' END AS GivenExam
-                FROM HallTicketMaster HT
-                LEFT JOIN StudentMaster SM ON SM.StudentID = HT.StudentID
-                WHERE HT.ScheduleExamId = @ScheduleExamId
-                ORDER BY HT.HallTicketId";
+            SELECT HT.HallTicketId,HT.IsGivenExam,SM.StudentStringEnrollmentNo,SM.StudentFullName,SM.Gender,SM.StudentPhoto,
+                   CASE WHEN HT.IsGivenExam = 1 THEN 'background-color: lightgreen;' WHEN HT.IsGivenExam = 2 THEN 'background-color: #caca0a73;'
+                       ELSE 'background-color: #ff8787;' END AS GivenExam
+            FROM HallTicketMaster HT
+            LEFT JOIN StudentMaster SM ON SM.StudentID = HT.StudentID
+            WHERE HT.ScheduleExamId = @ScheduleExamId
+              AND (@BranchId IS NULL OR SM.BranchID = @BranchId)
+            ORDER BY HT.HallTicketId";
 
                     using (SqlCommand cmdStud = new SqlCommand(studentSql, con))
                     {
                         cmdStud.Parameters.Add("@ScheduleExamId", SqlDbType.Int).Value = id;
+                        cmdStud.Parameters.Add("@BranchId", SqlDbType.Int).Value = (object)branchId ?? DBNull.Value;
                         using (SqlDataAdapter daStud = new SqlDataAdapter(cmdStud))
                         {
                             DataTable dtS = new DataTable();
@@ -18322,13 +18794,17 @@ ORDER BY CourseTitle", con);
                                 strBody.Append("<td>").Append(enrollNo).Append("</td>");
                                 strBody.Append("<td>").Append(name).Append("</td>");
                                 strBody.Append("<td>").Append(gender).Append("</td>");
-                                strBody.Append("<td><a class='fa fa-undo text-inverse fa-2x' href='/bctechAdmin/StudentExaminationUpdate/")
-                                       .Append(hallTicketId)
-                                       .Append("' title='Re-Exam' onclick=\"return confirm('Do you really want to Conduct Re-Examination?')\"></a></td>");
+                                strBody.Append("<td class='text-center'><a href='javascript:void(0)' data-id='").Append(hallTicketId)
+                                       .Append("' class='fa fa-undo text-inverse fa-2x reexam-action-icon js-theory-reexam' title='Re-Exam'></a></td>");
                                 strBody.Append("</tr>");
                             }
                         }
                     }
+                }
+
+                if (Request.IsAjaxRequest())
+                {
+                    return await Task.FromResult(Json(new { status = true, rowsHtml = strBody.ToString() }, JsonRequestBehavior.AllowGet));
                 }
 
                 ViewBag.StudentExam = strBody.ToString();
@@ -18336,10 +18812,3515 @@ ORDER BY CourseTitle", con);
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine("StudentExamination error: " + ex.Message);
+                if (Request.IsAjaxRequest())
+                {
+                    return await Task.FromResult(Json(new { status = false, message = ex.Message }, JsonRequestBehavior.AllowGet));
+                }
             }
 
             return await Task.FromResult(View());
         }
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<ActionResult> StudentExamination(StudentExamResult iList, int id)
+        {
+            try
+            {
+                string adminId = GetAdminId();
+                if (string.IsNullOrWhiteSpace(adminId))
+                {
+                    if (Request.IsAjaxRequest())
+                        return await Task.FromResult(Json(new { status = false, message = "Session expired. Please login again." }));
+                    return Redirect("/bctechAdmin/");
+                }
+
+                int? branchId = null;
+                var branchCookie = Request.Cookies["branch_id"] ?? Request.Cookies["BranchID"];
+                if (branchCookie != null && !string.IsNullOrWhiteSpace(branchCookie.Value))
+                {
+                    string rawBranchVal = branchCookie.Value;
+                    string branchIdStr = rawBranchVal.Contains("=")
+                        ? rawBranchVal.Split('=')[1]
+                        : rawBranchVal;
+
+                    if (int.TryParse(branchIdStr.Trim(), out int parsedBranchId))
+                    {
+                        branchId = parsedBranchId;
+                    }
+                }
+
+                using (SqlConnection con = new SqlConnection(CS))
+                {
+                    con.Open();
+
+                    DataTable dts = new DataTable();
+                    using (SqlCommand cmdAdmin = new SqlCommand("SELECT * FROM UserMaster WHERE UserID = @AdminId", con))
+                    {
+                        cmdAdmin.Parameters.Add("@AdminId", SqlDbType.VarChar, 100).Value = adminId;
+                        using (SqlDataAdapter daAdmin = new SqlDataAdapter(cmdAdmin))
+                        {
+                            daAdmin.Fill(dts);
+                        }
+                    }
+
+                    if (dts.Rows.Count > 0)
+                    {
+                        ViewBag.adminname = (dts.Rows[0]["FirstName"].ToString() + " " + dts.Rows[0]["LastName"].ToString()).Trim();
+                        ViewBag.adminimage = dts.Rows[0]["ProfilePhoto"].ToString();
+
+                        if (dts.Rows[0]["UserCategory"].ToString() == "Admin")
+                        {
+                            ViewBag.profileMenu = "display:block;";
+                        }
+                        else
+                        {
+                            ViewBag.profileMenu = "display:none;";
+                        }
+                    }
+                    this.notification();
+
+                    DataTable dtH = new DataTable();
+                    using (SqlCommand cmdHt = new SqlCommand("SELECT * FROM HallTicketMaster WHERE ScheduleExamId = @ScheduleExamId", con))
+                    {
+                        cmdHt.Parameters.Add("@ScheduleExamId", SqlDbType.Int).Value = id;
+                        using (SqlDataAdapter daHt = new SqlDataAdapter(cmdHt))
+                        {
+                            daHt.Fill(dtH);
+                        }
+                    }
+
+                    if (dtH.Rows.Count > 0)
+                    {
+                        var studentIds = dtH.AsEnumerable()
+                            .Where(r => r["StudentID"] != DBNull.Value)
+                            .Select(r => Convert.ToInt32(r["StudentID"]))
+                            .Distinct()
+                            .ToList();
+
+                        if (studentIds.Count > 0)
+                        {
+                            List<string> studentParamNames = new List<string>();
+                            for (int s = 0; s < studentIds.Count; s++)
+                            {
+                                studentParamNames.Add("@Sid" + s);
+                            }
+                            string studentInClause = string.Join(", ", studentParamNames);
+
+                            DataTable dtE = new DataTable();
+                            string selectExamsSql = "SELECT Examid FROM ExamMaster WHERE ScheduleExamId = @ScheduleExamId AND StudentID IN (" + studentInClause + ")";
+                            using (SqlCommand cmdExam = new SqlCommand(selectExamsSql, con))
+                            {
+                                cmdExam.Parameters.Add("@ScheduleExamId", SqlDbType.Int).Value = id;
+                                for (int s = 0; s < studentIds.Count; s++)
+                                {
+                                    cmdExam.Parameters.Add("@Sid" + s, SqlDbType.Int).Value = studentIds[s];
+                                }
+                                using (SqlDataAdapter daExam = new SqlDataAdapter(cmdExam))
+                                {
+                                    daExam.Fill(dtE);
+                                }
+                            }
+
+                            if (dtE.Rows.Count > 0)
+                            {
+                                var examIds = dtE.AsEnumerable()
+                                    .Where(r => r["Examid"] != DBNull.Value)
+                                    .Select(r => Convert.ToInt32(r["Examid"]))
+                                    .Distinct()
+                                    .ToList();
+
+                                if (examIds.Count > 0)
+                                {
+                                    List<string> examParamNames = new List<string>();
+                                    for (int e = 0; e < examIds.Count; e++)
+                                    {
+                                        examParamNames.Add("@Eid" + e);
+                                    }
+                                    string examInClause = string.Join(", ", examParamNames);
+
+                                    string delDescSql = "DELETE FROM ExamDesc WHERE ExamId IN (" + examInClause + ")";
+                                    using (SqlCommand cmdDelDesc = new SqlCommand(delDescSql, con))
+                                    {
+                                        for (int e = 0; e < examIds.Count; e++)
+                                        {
+                                            cmdDelDesc.Parameters.Add("@Eid" + e, SqlDbType.Int).Value = examIds[e];
+                                        }
+                                        cmdDelDesc.ExecuteNonQuery();
+                                    }
+
+                                    string delResSql = "DELETE FROM ExamResult WHERE ExamId IN (" + examInClause + ")";
+                                    using (SqlCommand cmdDelRes = new SqlCommand(delResSql, con))
+                                    {
+                                        for (int e = 0; e < examIds.Count; e++)
+                                        {
+                                            cmdDelRes.Parameters.Add("@Eid" + e, SqlDbType.Int).Value = examIds[e];
+                                        }
+                                        cmdDelRes.ExecuteNonQuery();
+                                    }
+
+                                    string delExamSql = "DELETE FROM ExamMaster WHERE Examid IN (" + examInClause + ")";
+                                    using (SqlCommand cmdDelExam = new SqlCommand(delExamSql, con))
+                                    {
+                                        for (int e = 0; e < examIds.Count; e++)
+                                        {
+                                            cmdDelExam.Parameters.Add("@Eid" + e, SqlDbType.Int).Value = examIds[e];
+                                        }
+                                        cmdDelExam.ExecuteNonQuery();
+                                    }
+                                }
+                            }
+
+                            string updHtSql = "UPDATE HallTicketMaster SET IsGivenExam = 0 WHERE ScheduleExamId = @ScheduleExamId AND StudentID IN (" + studentInClause + ")";
+                            using (SqlCommand cmdUpdHt = new SqlCommand(updHtSql, con))
+                            {
+                                cmdUpdHt.Parameters.Add("@ScheduleExamId", SqlDbType.Int).Value = id;
+                                for (int s = 0; s < studentIds.Count; s++)
+                                {
+                                    cmdUpdHt.Parameters.Add("@Sid" + s, SqlDbType.Int).Value = studentIds[s];
+                                }
+                                cmdUpdHt.ExecuteNonQuery();
+                            }
+                        }
+                    }
+
+                    if (Request.IsAjaxRequest())
+                    {
+                        return await Task.FromResult(Json(new { status = true, message = "Theory re-examination conducted successfully." }));
+                    }
+
+                    DataTable dt = new DataTable();
+                    using (SqlCommand cmdSched = new SqlCommand("SELECT SE.*, C.CourseTitle FROM ScheduleExamMaster SE LEFT JOIN CourseMaster C ON C.CourseID = SE.course_id WHERE SE.ScheduleExamId = @ScheduleExamId", con))
+                    {
+                        cmdSched.Parameters.Add("@ScheduleExamId", SqlDbType.Int).Value = id;
+                        using (SqlDataAdapter daSched = new SqlDataAdapter(cmdSched))
+                        {
+                            daSched.Fill(dt);
+                        }
+                    }
+
+                    if (dt.Rows.Count > 0)
+                    {
+                        ViewBag.Exam_schedule_Date = Convert.ToDateTime(dt.Rows[0]["ExamScheduleDate"].ToString()).ToString("dd-MMM-yyyy");
+                        ViewBag.course_title = dt.Rows[0]["CourseTitle"].ToString();
+                        ViewBag.No_Of_Question = dt.Rows[0]["NoOfQuestion"].ToString();
+                        ViewBag.Exam_Time = dt.Rows[0]["ExamTime"].ToString();
+                        ViewBag.Exam_Total_Marks = dt.Rows[0]["ExamTotalMarks"].ToString();
+                        ViewBag.Practical_Exam_Time = dt.Rows[0]["PracticalExamTime"].ToString();
+                        ViewBag.Theory_Exam_Time = dt.Rows[0]["TheoryExamTime"].ToString();
+                        ViewBag.Schedule_Exam_Id = dt.Rows[0]["ScheduleExamId"].ToString();
+                        ViewBag.SecureCode = dt.Rows[0]["SecureCode"].ToString();
+                    }
+
+                    string str_body = "";
+
+                    DataTable dtS = new DataTable();
+                    string studSql = @"SELECT HT.*, SM.StudentFullName, SM.StudentStringEnrollmentNo, SM.Gender,
+                       CASE WHEN HT.IsGivenExam = 1 THEN 'background-color: lightgreen;' ELSE 'background-color: #ff8787;' END as GivenExam,
+                       CASE WHEN SM.StudentPhoto = '' OR SM.StudentPhoto IS NULL THEN '/Content/assets/images/no-image-available.png' ELSE SM.StudentPhoto END as stPhoto
+                       FROM HallTicketMaster HT
+                       LEFT JOIN StudentMaster SM ON SM.StudentID = HT.StudentID
+                       WHERE HT.ScheduleExamId = @ScheduleExamId
+                       AND (@BranchId IS NULL OR SM.BranchID = @BranchId)";
+
+                    using (SqlCommand cmdStud = new SqlCommand(studSql, con))
+                    {
+                        cmdStud.Parameters.Add("@ScheduleExamId", SqlDbType.Int).Value = id;
+                        cmdStud.Parameters.Add("@BranchId", SqlDbType.Int).Value = (object)branchId ?? DBNull.Value;
+                        using (SqlDataAdapter daStud = new SqlDataAdapter(cmdStud))
+                        {
+                            daStud.Fill(dtS);
+                        }
+                    }
+
+                    for (int i = 0; i < dtS.Rows.Count; i++)
+                    {
+                        int j = i + 1;
+
+                        str_body += "<tr style='" + dtS.Rows[i]["GivenExam"].ToString() + " '>";
+                        str_body += "<td> " + j + " </td>";
+                        str_body += "<td> <img src=' " + dtS.Rows[i]["stPhoto"].ToString() + "' data-at2x=' " + dtS.Rows[i]["stPhoto"].ToString() + "' class='border-img' alt='" + dtS.Rows[i]["StudentFullName"].ToString() + "' title='" + dtS.Rows[i]["StudentFullName"].ToString() + "' style='height: 50px; width: 50px;'> </td>";
+                        str_body += "<td> " + dtS.Rows[i]["StudentStringEnrollmentNo"].ToString() + " </td>";
+                        str_body += "<td> " + dtS.Rows[i]["StudentFullName"].ToString() + " </td>";
+                        str_body += "<td> " + dtS.Rows[i]["Gender"].ToString() + " </td>";
+                        str_body += "<td class='text-center'><a href='javascript:void(0)' data-id='" + dtS.Rows[i]["HallTicketId"].ToString() + "' class='fa fa-undo text-inverse fa-2x reexam-action-icon js-theory-reexam' title='Re-Exam'></a></td>";
+                        str_body += "</tr>";
+                    }
+                    ViewBag.StudentExam = str_body;
+                }
+            }
+            catch (Exception ex)
+            {
+                if (Request.IsAjaxRequest())
+                {
+                    return await Task.FromResult(Json(new { status = false, message = ex.Message }));
+                }
+            }
+
+            return View();
+        }
+        [HttpPost]
+        public async Task<ActionResult> StudentExaminationUpdate(int id)
+        {
+            try
+            {
+                string adminId = GetAdminId();
+                if (string.IsNullOrWhiteSpace(adminId))
+                {
+                    if (Request.IsAjaxRequest())
+                        return await Task.FromResult(Json(new { status = false, message = "Session expired. Please login again." }));
+                    return Redirect("/bctechAdmin/");
+                }
+
+                int? branchId = null;
+                var branchCookie = Request.Cookies["branch_id"] ?? Request.Cookies["BranchID"];
+                if (branchCookie != null && !string.IsNullOrWhiteSpace(branchCookie.Value))
+                {
+                    string rawBranchVal = branchCookie.Value;
+                    string branchIdStr = rawBranchVal.Contains("=")
+                        ? rawBranchVal.Split('=')[1]
+                        : rawBranchVal;
+
+                    if (int.TryParse(branchIdStr.Trim(), out int parsedBranchId))
+                    {
+                        branchId = parsedBranchId;
+                    }
+                }
+
+                using (SqlConnection con = new SqlConnection(CS))
+                {
+                    con.Open();
+
+                    DataTable dts = new DataTable();
+                    using (SqlCommand cmdAdmin = new SqlCommand("SELECT * FROM UserMaster WHERE UserID = @AdminId", con))
+                    {
+                        cmdAdmin.Parameters.Add("@AdminId", SqlDbType.VarChar, 100).Value = adminId;
+                        using (SqlDataAdapter daAdmin = new SqlDataAdapter(cmdAdmin))
+                        {
+                            daAdmin.Fill(dts);
+                        }
+                    }
+
+                    if (dts.Rows.Count > 0)
+                    {
+                        ViewBag.adminname = (dts.Rows[0]["FirstName"].ToString() + " " + dts.Rows[0]["LastName"].ToString()).Trim();
+                        ViewBag.adminimage = dts.Rows[0]["ProfilePhoto"].ToString();
+
+                        if (dts.Rows[0]["UserCategory"].ToString() == "Admin")
+                        {
+                            ViewBag.profileMenu = "display:block;";
+                        }
+                        else
+                        {
+                            ViewBag.profileMenu = "display:none;";
+                        }
+                    }
+                    this.notification();
+
+                    DataTable dtH = new DataTable();
+                    string htSql = @"SELECT HT.*
+                                     FROM HallTicketMaster HT
+                                     LEFT JOIN StudentMaster SM ON SM.StudentID = HT.StudentID
+                                     WHERE HT.HallTicketId = @HallTicketId
+                                       AND (@BranchId IS NULL OR SM.BranchID = @BranchId)";
+                    using (SqlCommand cmdHt = new SqlCommand(htSql, con))
+                    {
+                        cmdHt.Parameters.Add("@HallTicketId", SqlDbType.Int).Value = id;
+                        cmdHt.Parameters.Add("@BranchId", SqlDbType.Int).Value = (object)branchId ?? DBNull.Value;
+                        using (SqlDataAdapter daHt = new SqlDataAdapter(cmdHt))
+                        {
+                            daHt.Fill(dtH);
+                        }
+                    }
+
+                    if (dtH.Rows.Count > 0)
+                    {
+                        DataTable dtE = new DataTable();
+                        using (SqlCommand cmdExam = new SqlCommand("SELECT * FROM ExamMaster WHERE ScheduleExamId = @ScheduleExamId AND StudentID = @StudentID", con))
+                        {
+                            cmdExam.Parameters.Add("@ScheduleExamId", SqlDbType.Int).Value = Convert.ToInt32(dtH.Rows[0]["ScheduleExamId"]);
+                            cmdExam.Parameters.Add("@StudentID", SqlDbType.Int).Value = Convert.ToInt32(dtH.Rows[0]["StudentID"]);
+                            using (SqlDataAdapter daExam = new SqlDataAdapter(cmdExam))
+                            {
+                                daExam.Fill(dtE);
+                            }
+                        }
+
+                        if (dtE.Rows.Count > 0)
+                        {
+                            int examId = Convert.ToInt32(dtE.Rows[0]["Examid"]);
+
+                            using (SqlCommand cmdDelED = new SqlCommand("DELETE FROM ExamDesc WHERE ExamId = @ExamId", con))
+                            {
+                                cmdDelED.Parameters.Add("@ExamId", SqlDbType.Int).Value = examId;
+                                cmdDelED.ExecuteNonQuery();
+                            }
+
+                            using (SqlCommand cmdDelEA = new SqlCommand("DELETE FROM ExamResult WHERE ExamId = @ExamId", con))
+                            {
+                                cmdDelEA.Parameters.Add("@ExamId", SqlDbType.Int).Value = examId;
+                                cmdDelEA.ExecuteNonQuery();
+                            }
+
+                            using (SqlCommand cmdDelE = new SqlCommand("DELETE FROM ExamMaster WHERE Examid = @ExamId", con))
+                            {
+                                cmdDelE.Parameters.Add("@ExamId", SqlDbType.Int).Value = examId;
+                                cmdDelE.ExecuteNonQuery();
+                            }
+                        }
+
+                        using (SqlCommand cmdUpdHT = new SqlCommand("UPDATE HallTicketMaster SET IsGivenExam = 0 WHERE HallTicketId = @HallTicketId", con))
+                        {
+                            cmdUpdHT.Parameters.Add("@HallTicketId", SqlDbType.Int).Value = id;
+                            cmdUpdHT.ExecuteNonQuery();
+                        }
+
+                        if (Request.IsAjaxRequest())
+                        {
+                            return await Task.FromResult(Json(new { status = true, message = "Student theory re-examination status updated." }));
+                        }
+
+                        return Redirect("/bctechAdmin/StudentExamination/" + dtH.Rows[0]["ScheduleExamId"].ToString() + "");
+                    }
+                }
+
+                if (Request.IsAjaxRequest())
+                {
+                    return await Task.FromResult(Json(new { status = false, message = "Hall ticket not found." }));
+                }
+            }
+            catch (Exception ex)
+            {
+                if (Request.IsAjaxRequest())
+                {
+                    return await Task.FromResult(Json(new { status = false, message = ex.Message }));
+                }
+            }
+
+            return View();
+        }
+        [HttpGet]
+        public async Task<ActionResult> PracticalStudentExamination(int id)
+        {
+            StringBuilder strBody = new StringBuilder();
+            ViewBag.PracticalStudentExam = "";
+
+            try
+            {
+                string adminIdStr = GetAdminId();
+                if (string.IsNullOrWhiteSpace(adminIdStr))
+                {
+                    if (Request.IsAjaxRequest())
+                        return await Task.FromResult(Json(new { status = false, message = "Session expired." }, JsonRequestBehavior.AllowGet));
+                    return Redirect("/bctechAdmin/");
+                }
+
+                int adminId = 0;
+                int.TryParse(adminIdStr.Trim(), out adminId);
+
+                int? branchId = null;
+                var branchCookie = Request.Cookies["branch_id"] ?? Request.Cookies["BranchID"];
+                if (branchCookie != null && !string.IsNullOrWhiteSpace(branchCookie.Value))
+                {
+                    string rawBranchVal = branchCookie.Value;
+                    string branchIdStr = rawBranchVal.Contains("=")
+                        ? rawBranchVal.Split('=')[1]
+                        : rawBranchVal;
+
+                    if (int.TryParse(branchIdStr.Trim(), out int parsedBranchId))
+                    {
+                        branchId = parsedBranchId;
+                    }
+                }
+
+                using (SqlConnection con = new SqlConnection(CS))
+                {
+                    con.Open();
+
+                    // 1. Load admin user details
+                    string adminSql = @"
+            SELECT UserID, FirstName, LastName, Username, ProfilePhoto, UserCategory
+            FROM UserMaster
+            WHERE UserID = @AdminId";
+
+                    using (SqlCommand cmdAdmin = new SqlCommand(adminSql, con))
+                    {
+                        cmdAdmin.Parameters.Add("@AdminId", SqlDbType.Int).Value = adminId;
+                        using (SqlDataAdapter daAdmin = new SqlDataAdapter(cmdAdmin))
+                        {
+                            DataTable dts = new DataTable();
+                            daAdmin.Fill(dts);
+
+                            if (dts.Rows.Count > 0)
+                            {
+                                string fullName = (dts.Rows[0]["FirstName"].ToString() + " " + dts.Rows[0]["LastName"].ToString()).Trim();
+                                ViewBag.adminname = string.IsNullOrEmpty(fullName)
+                                    ? Convert.ToString(dts.Rows[0]["Username"])
+                                    : fullName;
+                                ViewBag.adminimage = Convert.ToString(dts.Rows[0]["ProfilePhoto"]);
+                                ViewBag.profileMenu = Convert.ToString(dts.Rows[0]["UserCategory"]) == "Admin"
+                                    ? "display:block;"
+                                    : "display:none;";
+                            }
+                        }
+                    }
+
+                    // 2. Load exam & course details
+                    string examSql = @"
+            SELECT SE.ScheduleExamId,
+                   SE.ExamScheduleDate,
+                   SE.NoOfQuestion,
+                   SE.ExamTime,
+                   SE.ExamTotalMarks,
+                   SE.PracticalExamTime,
+                   SE.TheoryExamTime,
+                   SE.SecureCode,
+                   C.CourseTitle
+            FROM ScheduleExamMaster SE
+            LEFT JOIN CourseMaster C ON C.CourseID = SE.course_id
+            WHERE SE.ScheduleExamId = @ScheduleExamId";
+
+                    using (SqlCommand cmdExam = new SqlCommand(examSql, con))
+                    {
+                        cmdExam.Parameters.Add("@ScheduleExamId", SqlDbType.Int).Value = id;
+                        using (SqlDataAdapter daExam = new SqlDataAdapter(cmdExam))
+                        {
+                            DataTable dt = new DataTable();
+                            daExam.Fill(dt);
+
+                            if (dt.Rows.Count > 0)
+                            {
+                                DataRow row = dt.Rows[0];
+                                ViewBag.Exam_schedule_Date = row["ExamScheduleDate"] != DBNull.Value
+                                    ? Convert.ToDateTime(row["ExamScheduleDate"]).ToString("dd-MMM-yyyy")
+                                    : "-";
+                                ViewBag.course_title = Convert.ToString(row["CourseTitle"]);
+                                ViewBag.No_Of_Question = Convert.ToString(row["NoOfQuestion"]);
+                                ViewBag.Exam_Time = Convert.ToString(row["ExamTime"]);
+                                ViewBag.Exam_Total_Marks = Convert.ToString(row["ExamTotalMarks"]);
+                                ViewBag.Practical_Exam_Time = Convert.ToString(row["PracticalExamTime"]);
+                                ViewBag.Theory_Exam_Time = Convert.ToString(row["TheoryExamTime"]);
+                                ViewBag.Schedule_Exam_Id = Convert.ToString(row["ScheduleExamId"]);
+                                ViewBag.SecureCode = Convert.ToString(row["SecureCode"]);
+                            }
+                        }
+                    }
+
+                    // 3. Load hall tickets & enrolled students
+                    string studentSql = @"
+            SELECT HT.HallTicketId, ISNULL(HT.IspracticalExam, 0) AS IspracticalExam, SM.StudentStringEnrollmentNo, SM.StudentFullName, SM.Gender, SM.StudentPhoto,
+                   CASE WHEN ISNULL(HT.IspracticalExam, 0) = 1 THEN 'background-color: lightgreen;' WHEN ISNULL(HT.IspracticalExam, 0) = 2 THEN 'background-color: #caca0a73;'
+                       ELSE 'background-color: #ff8787;' END AS GivenExam
+            FROM HallTicketMaster HT
+            LEFT JOIN StudentMaster SM ON SM.StudentID = HT.StudentID
+            WHERE HT.ScheduleExamId = @ScheduleExamId
+              AND (@BranchId IS NULL OR SM.BranchID = @BranchId)
+            ORDER BY HT.HallTicketId";
+
+                    using (SqlCommand cmdStud = new SqlCommand(studentSql, con))
+                    {
+                        cmdStud.Parameters.Add("@ScheduleExamId", SqlDbType.Int).Value = id;
+                        cmdStud.Parameters.Add("@BranchId", SqlDbType.Int).Value = (object)branchId ?? DBNull.Value;
+                        using (SqlDataAdapter daStud = new SqlDataAdapter(cmdStud))
+                        {
+                            DataTable dtS = new DataTable();
+                            daStud.Fill(dtS);
+
+                            for (int i = 0; i < dtS.Rows.Count; i++)
+                            {
+                                int j = i + 1;
+                                DataRow sRow = dtS.Rows[i];
+
+                                string rawPhoto = Convert.ToString(sRow["StudentPhoto"]).Trim();
+                                string photo;
+                                if (string.IsNullOrEmpty(rawPhoto))
+                                {
+                                    photo = "/Content/assets/images/no-image-available.png";
+                                }
+                                else if (!rawPhoto.StartsWith("/") && !rawPhoto.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    photo = "/Content/Upload/StudentPhoto/" + rawPhoto;
+                                }
+                                else
+                                {
+                                    photo = rawPhoto;
+                                }
+
+                                string name = WebUtility.HtmlEncode(Convert.ToString(sRow["StudentFullName"]));
+                                string enrollNo = WebUtility.HtmlEncode(Convert.ToString(sRow["StudentStringEnrollmentNo"]));
+                                string gender = WebUtility.HtmlEncode(Convert.ToString(sRow["Gender"]));
+                                string hallTicketId = Convert.ToString(sRow["HallTicketId"]);
+                                string rowStyle = Convert.ToString(sRow["GivenExam"]);
+
+                                strBody.Append("<tr style='").Append(rowStyle).Append("'>");
+                                strBody.Append("<td>").Append(j).Append("</td>");
+                                strBody.Append("<td><img src='").Append(WebUtility.HtmlEncode(photo))
+                                       .Append("' data-at2x='").Append(WebUtility.HtmlEncode(photo))
+                                       .Append("' class='border-img' alt='").Append(name)
+                                       .Append("' title='").Append(name)
+                                       .Append("' onerror=\"this.onerror=null;this.src='/Content/assets/images/no-image-available.png';\" ")
+                                       .Append("style='height: 50px; width: 50px;'></td>");
+                                strBody.Append("<td>").Append(enrollNo).Append("</td>");
+                                strBody.Append("<td>").Append(name).Append("</td>");
+                                strBody.Append("<td>").Append(gender).Append("</td>");
+                                strBody.Append("<td class='text-center'><a href='javascript:void(0)' data-id='").Append(hallTicketId)
+                                       .Append("' class='fa fa-undo text-inverse fa-2x reexam-action-icon js-practical-reexam' title='Practical Re-Exam'></a></td>");
+                                strBody.Append("</tr>");
+                            }
+                        }
+                    }
+                }
+
+                if (Request.IsAjaxRequest())
+                {
+                    return await Task.FromResult(Json(new { status = true, rowsHtml = strBody.ToString() }, JsonRequestBehavior.AllowGet));
+                }
+
+                ViewBag.PracticalStudentExam = strBody.ToString();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine("PracticalStudentExamination error: " + ex.Message);
+                if (Request.IsAjaxRequest())
+                {
+                    return await Task.FromResult(Json(new { status = false, message = ex.Message }, JsonRequestBehavior.AllowGet));
+                }
+            }
+
+            return await Task.FromResult(View("StudentExamination"));
+        }
+        [HttpPost]
+        public async Task<ActionResult> PracticalExamination(StudentExamResult iList, int id)
+        {
+            try
+            {
+                string adminId = GetAdminId();
+                if (string.IsNullOrWhiteSpace(adminId))
+                {
+                    if (Request.IsAjaxRequest())
+                        return await Task.FromResult(Json(new { status = false, message = "Session expired. Please login again." }));
+                    return Redirect("/bctechAdmin/");
+                }
+
+                int? branchId = null;
+                var branchCookie = Request.Cookies["branch_id"] ?? Request.Cookies["BranchID"];
+                if (branchCookie != null && !string.IsNullOrWhiteSpace(branchCookie.Value))
+                {
+                    string rawBranchVal = branchCookie.Value;
+                    string branchIdStr = rawBranchVal.Contains("=")
+                        ? rawBranchVal.Split('=')[1]
+                        : rawBranchVal;
+
+                    if (int.TryParse(branchIdStr.Trim(), out int parsedBranchId))
+                    {
+                        branchId = parsedBranchId;
+                    }
+                }
+
+                using (SqlConnection con = new SqlConnection(CS))
+                {
+                    con.Open();
+
+                    DataTable dts = new DataTable();
+                    using (SqlCommand cmdAdmin = new SqlCommand("SELECT * FROM UserMaster WHERE UserID = @AdminId", con))
+                    {
+                        cmdAdmin.Parameters.Add("@AdminId", SqlDbType.VarChar, 100).Value = adminId;
+                        using (SqlDataAdapter daAdmin = new SqlDataAdapter(cmdAdmin))
+                        {
+                            daAdmin.Fill(dts);
+                        }
+                    }
+
+                    if (dts.Rows.Count > 0)
+                    {
+                        ViewBag.adminname = (dts.Rows[0]["FirstName"].ToString() + " " + dts.Rows[0]["LastName"].ToString()).Trim();
+                        ViewBag.adminimage = dts.Rows[0]["ProfilePhoto"].ToString();
+
+                        if (dts.Rows[0]["UserCategory"].ToString() == "Admin")
+                        {
+                            ViewBag.profileMenu = "display:block;";
+                        }
+                        else
+                        {
+                            ViewBag.profileMenu = "display:none;";
+                        }
+                    }
+                    this.notification();
+
+                    DataTable dtH = new DataTable();
+                    string htSql = @"SELECT HT.*
+                                     FROM HallTicketMaster HT
+                                     LEFT JOIN StudentMaster SM ON SM.StudentID = HT.StudentID
+                                     WHERE HT.ScheduleExamId = @ScheduleExamId
+                                       AND (@BranchId IS NULL OR SM.BranchID = @BranchId)";
+                    using (SqlCommand cmdHt = new SqlCommand(htSql, con))
+                    {
+                        cmdHt.Parameters.Add("@ScheduleExamId", SqlDbType.Int).Value = id;
+                        cmdHt.Parameters.Add("@BranchId", SqlDbType.Int).Value = (object)branchId ?? DBNull.Value;
+                        using (SqlDataAdapter daHt = new SqlDataAdapter(cmdHt))
+                        {
+                            daHt.Fill(dtH);
+                        }
+                    }
+
+                    if (dtH.Rows.Count > 0)
+                    {
+                        var studentIds = dtH.AsEnumerable()
+                            .Where(r => r["StudentID"] != DBNull.Value)
+                            .Select(r => Convert.ToInt32(r["StudentID"]))
+                            .Distinct()
+                            .ToList();
+
+                        if (studentIds.Count > 0)
+                        {
+                            List<string> studentParamNames = new List<string>();
+                            for (int s = 0; s < studentIds.Count; s++)
+                            {
+                                studentParamNames.Add("@Sid" + s);
+                            }
+                            string studentInClause = string.Join(", ", studentParamNames);
+
+                            DataTable dtE = new DataTable();
+                            string selectExamsSql = "SELECT Examid FROM ExamMaster WHERE ScheduleExamId = @ScheduleExamId AND StudentID IN (" + studentInClause + ")";
+                            using (SqlCommand cmdExam = new SqlCommand(selectExamsSql, con))
+                            {
+                                cmdExam.Parameters.Add("@ScheduleExamId", SqlDbType.Int).Value = id;
+                                for (int s = 0; s < studentIds.Count; s++)
+                                {
+                                    cmdExam.Parameters.Add("@Sid" + s, SqlDbType.Int).Value = studentIds[s];
+                                }
+                                using (SqlDataAdapter daExam = new SqlDataAdapter(cmdExam))
+                                {
+                                    daExam.Fill(dtE);
+                                }
+                            }
+
+                            if (dtE.Rows.Count > 0)
+                            {
+                                var examIds = dtE.AsEnumerable()
+                                    .Where(r => r["Examid"] != DBNull.Value)
+                                    .Select(r => Convert.ToInt32(r["Examid"]))
+                                    .Distinct()
+                                    .ToList();
+
+                                if (examIds.Count > 0)
+                                {
+                                    List<string> examParamNames = new List<string>();
+                                    for (int e = 0; e < examIds.Count; e++)
+                                    {
+                                        examParamNames.Add("@Eid" + e);
+                                    }
+                                    string examInClause = string.Join(", ", examParamNames);
+
+                                    string delDescSql = "DELETE FROM ExamDesc WHERE ExamId IN (" + examInClause + ")";
+                                    using (SqlCommand cmdDelDesc = new SqlCommand(delDescSql, con))
+                                    {
+                                        for (int e = 0; e < examIds.Count; e++)
+                                        {
+                                            cmdDelDesc.Parameters.Add("@Eid" + e, SqlDbType.Int).Value = examIds[e];
+                                        }
+                                        cmdDelDesc.ExecuteNonQuery();
+                                    }
+
+                                    string delResSql = "DELETE FROM ExamResult WHERE ExamId IN (" + examInClause + ")";
+                                    using (SqlCommand cmdDelRes = new SqlCommand(delResSql, con))
+                                    {
+                                        for (int e = 0; e < examIds.Count; e++)
+                                        {
+                                            cmdDelRes.Parameters.Add("@Eid" + e, SqlDbType.Int).Value = examIds[e];
+                                        }
+                                        cmdDelRes.ExecuteNonQuery();
+                                    }
+
+                                    string delExamSql = "DELETE FROM ExamMaster WHERE Examid IN (" + examInClause + ")";
+                                    using (SqlCommand cmdDelExam = new SqlCommand(delExamSql, con))
+                                    {
+                                        for (int e = 0; e < examIds.Count; e++)
+                                        {
+                                            cmdDelExam.Parameters.Add("@Eid" + e, SqlDbType.Int).Value = examIds[e];
+                                        }
+                                        cmdDelExam.ExecuteNonQuery();
+                                    }
+                                }
+                            }
+
+                            string updHtSql = "UPDATE HallTicketMaster SET IspracticalExam = 0 WHERE ScheduleExamId = @ScheduleExamId AND StudentID IN (" + studentInClause + ")";
+                            using (SqlCommand cmdUpdHt = new SqlCommand(updHtSql, con))
+                            {
+                                cmdUpdHt.Parameters.Add("@ScheduleExamId", SqlDbType.Int).Value = id;
+                                for (int s = 0; s < studentIds.Count; s++)
+                                {
+                                    cmdUpdHt.Parameters.Add("@Sid" + s, SqlDbType.Int).Value = studentIds[s];
+                                }
+                                cmdUpdHt.ExecuteNonQuery();
+                            }
+                        }
+                    }
+
+                    if (Request.IsAjaxRequest())
+                    {
+                        return await Task.FromResult(Json(new { status = true, message = "Practical re-examination conducted successfully." }));
+                    }
+
+                    DataTable dt = new DataTable();
+                    using (SqlCommand cmdSched = new SqlCommand("SELECT SE.*, C.CourseTitle FROM ScheduleExamMaster SE LEFT JOIN CourseMaster C ON C.CourseID = SE.course_id WHERE SE.ScheduleExamId = @ScheduleExamId", con))
+                    {
+                        cmdSched.Parameters.Add("@ScheduleExamId", SqlDbType.Int).Value = id;
+                        using (SqlDataAdapter daSched = new SqlDataAdapter(cmdSched))
+                        {
+                            daSched.Fill(dt);
+                        }
+                    }
+
+                    if (dt.Rows.Count > 0)
+                    {
+                        ViewBag.Exam_schedule_Date = Convert.ToDateTime(dt.Rows[0]["ExamScheduleDate"].ToString()).ToString("dd-MMM-yyyy");
+                        ViewBag.course_title = dt.Rows[0]["CourseTitle"].ToString();
+                        ViewBag.No_Of_Question = dt.Rows[0]["NoOfQuestion"].ToString();
+                        ViewBag.Exam_Time = dt.Rows[0]["ExamTime"].ToString();
+                        ViewBag.Exam_Total_Marks = dt.Rows[0]["ExamTotalMarks"].ToString();
+                        ViewBag.Practical_Exam_Time = dt.Rows[0]["PracticalExamTime"].ToString();
+                        ViewBag.Theory_Exam_Time = dt.Rows[0]["TheoryExamTime"].ToString();
+                        ViewBag.Schedule_Exam_Id = dt.Rows[0]["ScheduleExamId"].ToString();
+                        ViewBag.SecureCode = dt.Rows[0]["SecureCode"].ToString();
+                    }
+
+                    string str_body = "";
+
+                    DataTable dtS = new DataTable();
+                    string studSql = @"SELECT HT.*, SM.StudentFullName, SM.StudentStringEnrollmentNo, SM.Gender,
+                       CASE WHEN ISNULL(HT.IspracticalExam, 0) = 1 THEN 'background-color: lightgreen;' ELSE 'background-color: #ff8787;' END as GivenExam,
+                       CASE WHEN SM.StudentPhoto = '' OR SM.StudentPhoto IS NULL THEN '/Content/assets/images/no-image-available.png' ELSE SM.StudentPhoto END as stPhoto
+                       FROM HallTicketMaster HT
+                       LEFT JOIN StudentMaster SM ON SM.StudentID = HT.StudentID
+                       WHERE HT.ScheduleExamId = @ScheduleExamId
+                         AND (@BranchId IS NULL OR SM.BranchID = @BranchId)";
+
+                    using (SqlCommand cmdStud = new SqlCommand(studSql, con))
+                    {
+                        cmdStud.Parameters.Add("@ScheduleExamId", SqlDbType.Int).Value = id;
+                        cmdStud.Parameters.Add("@BranchId", SqlDbType.Int).Value = (object)branchId ?? DBNull.Value;
+                        using (SqlDataAdapter daStud = new SqlDataAdapter(cmdStud))
+                        {
+                            daStud.Fill(dtS);
+                        }
+                    }
+
+                    for (int i = 0; i < dtS.Rows.Count; i++)
+                    {
+                        int j = i + 1;
+
+                        str_body += "<tr style='" + dtS.Rows[i]["GivenExam"].ToString() + " '>";
+                        str_body += "<td> " + j + " </td>";
+                        str_body += "<td> <img src=' " + dtS.Rows[i]["stPhoto"].ToString() + "' data-at2x=' " + dtS.Rows[i]["stPhoto"].ToString() + "' class='border-img' alt='" + dtS.Rows[i]["StudentFullName"].ToString() + "' title='" + dtS.Rows[i]["StudentFullName"].ToString() + "' style='height: 50px; width: 50px;'> </td>";
+                        str_body += "<td> " + dtS.Rows[i]["StudentStringEnrollmentNo"].ToString() + " </td>";
+                        str_body += "<td> " + dtS.Rows[i]["StudentFullName"].ToString() + " </td>";
+                        str_body += "<td> " + dtS.Rows[i]["Gender"].ToString() + " </td>";
+                        str_body += "<td class='text-center'><a href='javascript:void(0)' data-id='" + dtS.Rows[i]["HallTicketId"].ToString() + "' class='fa fa-undo text-inverse fa-2x reexam-action-icon js-practical-reexam' title='Practical Re-Exam'></a></td>";
+                        str_body += "</tr>";
+                    }
+                    ViewBag.PracticalStudentExam = str_body;
+                }
+            }
+            catch (Exception ex)
+            {
+                if (Request.IsAjaxRequest())
+                {
+                    return await Task.FromResult(Json(new { status = false, message = ex.Message }));
+                }
+            }
+
+            return View("StudentExamination");
+        }
+        [HttpPost]
+        public async Task<ActionResult> PracticalExaminationUpdate(int id)
+        {
+            try
+            {
+                string adminId = GetAdminId();
+                if (string.IsNullOrWhiteSpace(adminId))
+                {
+                    if (Request.IsAjaxRequest())
+                        return await Task.FromResult(Json(new { status = false, message = "Session expired. Please login again." }));
+                    return Redirect("/bctechAdmin/");
+                }
+
+                int? branchId = null;
+                var branchCookie = Request.Cookies["branch_id"] ?? Request.Cookies["BranchID"];
+                if (branchCookie != null && !string.IsNullOrWhiteSpace(branchCookie.Value))
+                {
+                    string rawBranchVal = branchCookie.Value;
+                    string branchIdStr = rawBranchVal.Contains("=")
+                        ? rawBranchVal.Split('=')[1]
+                        : rawBranchVal;
+
+                    if (int.TryParse(branchIdStr.Trim(), out int parsedBranchId))
+                    {
+                        branchId = parsedBranchId;
+                    }
+                }
+
+                using (SqlConnection con = new SqlConnection(CS))
+                {
+                    con.Open();
+
+                    DataTable dts = new DataTable();
+                    using (SqlCommand cmdAdmin = new SqlCommand("SELECT * FROM UserMaster WHERE UserID = @AdminId", con))
+                    {
+                        cmdAdmin.Parameters.Add("@AdminId", SqlDbType.VarChar, 100).Value = adminId;
+                        using (SqlDataAdapter daAdmin = new SqlDataAdapter(cmdAdmin))
+                        {
+                            daAdmin.Fill(dts);
+                        }
+                    }
+
+                    if (dts.Rows.Count > 0)
+                    {
+                        ViewBag.adminname = (dts.Rows[0]["FirstName"].ToString() + " " + dts.Rows[0]["LastName"].ToString()).Trim();
+                        ViewBag.adminimage = dts.Rows[0]["ProfilePhoto"].ToString();
+
+                        if (dts.Rows[0]["UserCategory"].ToString() == "Admin")
+                        {
+                            ViewBag.profileMenu = "display:block;";
+                        }
+                        else
+                        {
+                            ViewBag.profileMenu = "display:none;";
+                        }
+                    }
+                    this.notification();
+
+                    DataTable dtH = new DataTable();
+                    string htSql = @"SELECT HT.*
+                                     FROM HallTicketMaster HT
+                                     LEFT JOIN StudentMaster SM ON SM.StudentID = HT.StudentID
+                                     WHERE HT.HallTicketId = @HallTicketId
+                                       AND (@BranchId IS NULL OR SM.BranchID = @BranchId)";
+                    using (SqlCommand cmdHt = new SqlCommand(htSql, con))
+                    {
+                        cmdHt.Parameters.Add("@HallTicketId", SqlDbType.Int).Value = id;
+                        cmdHt.Parameters.Add("@BranchId", SqlDbType.Int).Value = (object)branchId ?? DBNull.Value;
+                        using (SqlDataAdapter daHt = new SqlDataAdapter(cmdHt))
+                        {
+                            daHt.Fill(dtH);
+                        }
+                    }
+
+                    if (dtH.Rows.Count > 0)
+                    {
+                        DataTable dtE = new DataTable();
+                        using (SqlCommand cmdExam = new SqlCommand("SELECT * FROM ExamMaster WHERE ScheduleExamId = @ScheduleExamId AND StudentID = @StudentID", con))
+                        {
+                            cmdExam.Parameters.Add("@ScheduleExamId", SqlDbType.Int).Value = Convert.ToInt32(dtH.Rows[0]["ScheduleExamId"]);
+                            cmdExam.Parameters.Add("@StudentID", SqlDbType.Int).Value = Convert.ToInt32(dtH.Rows[0]["StudentID"]);
+                            using (SqlDataAdapter daExam = new SqlDataAdapter(cmdExam))
+                            {
+                                daExam.Fill(dtE);
+                            }
+                        }
+
+                        if (dtE.Rows.Count > 0)
+                        {
+                            int examId = Convert.ToInt32(dtE.Rows[0]["Examid"]);
+
+                            using (SqlCommand cmdDelED = new SqlCommand("DELETE FROM ExamDesc WHERE ExamId = @ExamId", con))
+                            {
+                                cmdDelED.Parameters.Add("@ExamId", SqlDbType.Int).Value = examId;
+                                cmdDelED.ExecuteNonQuery();
+                            }
+
+                            using (SqlCommand cmdDelEA = new SqlCommand("DELETE FROM ExamResult WHERE ExamId = @ExamId", con))
+                            {
+                                cmdDelEA.Parameters.Add("@ExamId", SqlDbType.Int).Value = examId;
+                                cmdDelEA.ExecuteNonQuery();
+                            }
+
+                            using (SqlCommand cmdDelE = new SqlCommand("DELETE FROM ExamMaster WHERE Examid = @ExamId", con))
+                            {
+                                cmdDelE.Parameters.Add("@ExamId", SqlDbType.Int).Value = examId;
+                                cmdDelE.ExecuteNonQuery();
+                            }
+                        }
+
+                        using (SqlCommand cmdUpdHT = new SqlCommand("UPDATE HallTicketMaster SET IspracticalExam = 0 WHERE HallTicketId = @HallTicketId", con))
+                        {
+                            cmdUpdHT.Parameters.Add("@HallTicketId", SqlDbType.Int).Value = id;
+                            cmdUpdHT.ExecuteNonQuery();
+                        }
+
+                        if (Request.IsAjaxRequest())
+                        {
+                            return await Task.FromResult(Json(new { status = true, message = "Student practical re-examination status updated." }));
+                        }
+
+                        return Redirect("/bctechAdmin/StudentExamination/" + dtH.Rows[0]["ScheduleExamId"].ToString() + "");
+                    }
+                }
+
+                if (Request.IsAjaxRequest())
+                {
+                    return await Task.FromResult(Json(new { status = false, message = "Hall ticket not found." }));
+                }
+            }
+            catch (Exception ex)
+            {
+                if (Request.IsAjaxRequest())
+                {
+                    return await Task.FromResult(Json(new { status = false, message = ex.Message }));
+                }
+            }
+
+            return View();
+        }
         #endregion
+        #region Assign Student TO Staff
+        [HttpGet]
+        public async Task<ActionResult> StudentToStaffAssignView()
+        {
+            try
+            {
+                string adminId = GetAdminId();
+                if (string.IsNullOrEmpty(adminId))
+                {
+                    return RedirectToAction("Index", "bctechadmin");
+                }
+
+                ViewBag.Title = "Transfer Student To Staff/ Teachers";
+                ViewData["PageTitle"] = "Transfer Student To Staff/ Teachers";
+                ViewData["ParentMenu"] = "Student Exam";
+
+                DateTime utcTime = DateTime.UtcNow;
+                TimeZoneInfo myZone = TimeZoneInfo.FindSystemTimeZoneById("India Standard Time");
+                DateTime custDateTime = TimeZoneInfo.ConvertTimeFromUtc(utcTime, myZone);
+
+
+            }
+            catch (Exception ex)
+            {
+                ViewBag.Error = ex.Message;
+            }
+
+            return View();
+        }
+        #endregion
+        #region Assign Student TO Staff
+        [HttpGet]
+        public async Task<ActionResult> AssignStudentToStaff()
+        {
+            try
+            {
+                string adminId = GetAdminId();
+                if (string.IsNullOrEmpty(adminId))
+                {
+                    return RedirectToAction("Index", "bctechadmin");
+                }
+
+                ViewBag.Title = "Transfer Student To Staff/ Teachers";
+                ViewData["PageTitle"] = "Transfer Student To Staff/ Teachers";
+                ViewData["ParentMenu"] = "Student Exam";
+
+                DateTime utcTime = DateTime.UtcNow;
+                TimeZoneInfo myZone = TimeZoneInfo.FindSystemTimeZoneById("India Standard Time");
+                DateTime custDateTime = TimeZoneInfo.ConvertTimeFromUtc(utcTime, myZone);
+
+
+            }
+            catch (Exception ex)
+            {
+                ViewBag.Error = ex.Message;
+            }
+
+            return View();
+        }
+        [HttpGet]
+        public JsonResult GetBranchDetail()
+        {
+            var conn = ConfigurationManager.ConnectionStrings["con"];
+
+            if (conn == null)
+            {
+                throw new Exception("Connection string 'con' not found.");
+            }
+
+            string cs = conn.ConnectionString;
+            var branchList = new List<object>();
+
+            using (SqlConnection con = new SqlConnection(cs))
+            {
+                string branchId = Request.Cookies["BranchID"]?.Value ?? "0";
+                string query;
+
+                if (string.IsNullOrWhiteSpace(branchId) || branchId == "0")
+                {
+                    query = @"SELECT BranchID, OrganizationID, BranchCode, BranchName FROM Branchmaster WHERE IsActive = 1 ORDER BY BranchName";
+                }
+                else
+                {
+                    query = @"SELECT BranchID, OrganizationID, BranchCode, BranchName FROM Branchmaster WHERE BranchID = @BranchID AND IsActive = 1 ORDER BY BranchName";
+                }
+
+                using (SqlCommand cmd = new SqlCommand(query, con))
+                {
+                    if (!string.IsNullOrWhiteSpace(branchId) && branchId != "0")
+                    {
+                        cmd.Parameters.AddWithValue("@BranchID", branchId);
+                    }
+
+                    con.Open();
+                    using (SqlDataReader dr = cmd.ExecuteReader())
+                    {
+                        while (dr.Read())
+                        {
+                            branchList.Add(new
+                            {
+                                BranchID = dr["BranchID"],
+                                OrganizationID = dr["OrganizationID"].ToString(),
+                                BranchCode = dr["BranchCode"].ToString(),
+                                BranchName = dr["BranchName"].ToString()
+                            });
+                        }
+                    }
+                }
+            }
+
+            return Json(branchList, JsonRequestBehavior.AllowGet);
+        }
+
+        [HttpGet]
+        public JsonResult GetBranchStaffList(int branchId)
+        {
+            var conn = ConfigurationManager.ConnectionStrings["con"];
+            if (conn == null)
+            {
+                throw new Exception("Connection string 'con' not found.");
+            }
+
+            var staffList = new List<object>();
+            if (branchId <= 0)
+            {
+                return Json(staffList, JsonRequestBehavior.AllowGet);
+            }
+
+            using (SqlConnection con = new SqlConnection(conn.ConnectionString))
+            {
+                string query = @"
+                    SELECT
+                        BUM.BranchID,
+                        BUM.UserID,
+                        ISNULL(UM.UserCategory, '') AS UserCategory,
+                        LTRIM(RTRIM(
+                            REPLACE(
+                                ISNULL(UM.FirstName, '') + ' ' +
+                                ISNULL(UM.MiddleName, '') + ' ' +
+                                ISNULL(UM.LastName, ''),
+                                '  ', ' '
+                            )
+                        )) AS StaffName,
+                        ISNULL(UM.MobileNo, '') AS MobileNo
+                    FROM BranchUserMaster BUM
+                    LEFT JOIN UserMaster UM ON BUM.UserID = UM.UserID
+                    WHERE UM.isActive = 1  and BUM.BranchID = @BranchID
+                    ORDER BY StaffName";
+
+                using (SqlCommand cmd = new SqlCommand(query, con))
+                {
+                    cmd.Parameters.AddWithValue("@BranchID", branchId);
+                    con.Open();
+
+                    using (SqlDataReader dr = cmd.ExecuteReader())
+                    {
+                        while (dr.Read())
+                        {
+                            staffList.Add(new
+                            {
+                                BranchID = dr["BranchID"],
+                                UserID = dr["UserID"],
+                                UserCategory = dr["UserCategory"].ToString(),
+                                StaffName = dr["StaffName"].ToString(),
+                                MobileNo = dr["MobileNo"].ToString()
+                            });
+                        }
+                    }
+                }
+            }
+
+            return Json(staffList, JsonRequestBehavior.AllowGet);
+        }
+
+        [HttpGet]
+        public JsonResult GetUserDetailById(int userId)
+        {
+            var conn = ConfigurationManager.ConnectionStrings["con"];
+            if (conn == null)
+            {
+                throw new Exception("Connection string 'con' not found.");
+            }
+
+            if (userId <= 0)
+            {
+                return Json(null, JsonRequestBehavior.AllowGet);
+            }
+
+            using (SqlConnection con = new SqlConnection(conn.ConnectionString))
+            {
+                string query = @"
+                    SELECT
+                        UserID,
+                        LTRIM(RTRIM(
+                            REPLACE(
+                                ISNULL(FirstName, '') + ' ' +
+                                ISNULL(MiddleName, '') + ' ' +
+                                ISNULL(LastName, ''),
+                                '  ', ' '
+                            )
+                        )) AS StaffName,
+                        ISNULL(MobileNo, '') AS MobileNo,
+                        ISNULL(Gender, '') AS Gender,
+                        JoiningDate,
+                        CASE
+                            WHEN ProfilePhoto IS NOT NULL AND LTRIM(RTRIM(ProfilePhoto)) <> ''
+                            THEN '/Content/Upload/UserProfilePhoto/' + ProfilePhoto
+                            ELSE '/Content/Admin/assets/Images/admin.png'
+                        END AS ProfilePhoto
+                    FROM UserMaster
+                    WHERE UserID = @UserID";
+
+                using (SqlCommand cmd = new SqlCommand(query, con))
+                {
+                    cmd.Parameters.AddWithValue("@UserID", userId);
+                    con.Open();
+
+                    using (SqlDataReader dr = cmd.ExecuteReader())
+                    {
+                        if (dr.Read())
+                        {
+                            string joiningDate = dr["JoiningDate"] == DBNull.Value
+                                ? ""
+                                : Convert.ToDateTime(dr["JoiningDate"]).ToString("dd-MMM-yyyy");
+
+                            return Json(new
+                            {
+                                UserID = dr["UserID"],
+                                StaffName = dr["StaffName"].ToString(),
+                                MobileNo = dr["MobileNo"].ToString(),
+                                Gender = dr["Gender"].ToString(),
+                                JoiningDate = joiningDate,
+                                ProfilePhoto = dr["ProfilePhoto"].ToString()
+                            }, JsonRequestBehavior.AllowGet);
+                        }
+                    }
+                }
+            }
+
+            return Json(null, JsonRequestBehavior.AllowGet);
+        }
+
+        [HttpGet]
+        public JsonResult GetAssignStudentCourseList(int branchId)
+        {
+            var conn = ConfigurationManager.ConnectionStrings["con"];
+            if (conn == null)
+            {
+                throw new Exception("Connection string 'con' not found.");
+            }
+
+            var courseList = new List<object>();
+            if (branchId <= 0)
+            {
+                return Json(courseList, JsonRequestBehavior.AllowGet);
+            }
+
+            using (SqlConnection con = new SqlConnection(conn.ConnectionString))
+            {
+                //string query = @"
+                //    SELECT
+                //        CM.CourseID,
+                //        ISNULL(CM.CourseCode, '') AS CourseCode,
+                //        ISNULL(CM.CourseTitle, '') AS CourseTitle
+                //    FROM CourseMaster CM
+                //    WHERE CM.IsActive = 1
+                //      AND CM.IsMasterCourse = 0
+
+                //    UNION
+
+                //    SELECT
+                //        MC.CourseID,
+                //        ISNULL(CM.CourseCode, '') AS CourseCode,
+                //        ISNULL(CM.CourseTitle, '') AS CourseTitle
+                //    FROM MasterCourse MC
+                //    LEFT JOIN CourseMaster CM
+                //        ON MC.CourseID = CM.CourseID
+                //    WHERE MC.CourseID IN
+                //    (
+                //        SELECT CourseID
+                //        FROM MasterCourse
+                //        GROUP BY CourseID
+                //        HAVING COUNT(*) = 1
+                //    )
+                //    and CM.IsActive = 1
+                //    ORDER BY CourseTitle";
+
+
+                string query = @"select t1.CourseID, CM.CourseCode, CM.CourseTitle, t1.Total from(
+                        SELECT
+		                    DISTINCT(t1.SelectCourseID) as CourseID, 
+		                    COUNT(t1.SelectCourseID) as Total
+                        FROM
+                        (
+                            SELECT
+                                C.CourseID,
+                                C.CourseTitle,
+                                ISNULL(CM.SelectCourseID, C.CourseID) AS SelectCourseID,
+                                ISNULL(CM.CourseTitle, C.CourseTitle) AS SelectedCourseTitle,
+                                SEC.StudentID,
+                                SEC.AdmissionDate
+                            FROM StudentRegistrationCourse SEC
+                            LEFT JOIN CourseMaster C ON SEC.CourseID = C.CourseID
+                            LEFT JOIN
+                            (
+                                SELECT MC.SelectCourseID, MC.CourseID, C.CourseTitle
+                                FROM MasterCourse MC
+                                LEFT JOIN CourseMaster C ON MC.SelectCourseID = C.CourseID
+                            ) CM ON SEC.CourseID = CM.CourseID
+                            WHERE NOT EXISTS
+                            (
+                                SELECT 1 FROM StudentCertificate SC
+                                WHERE SC.StudentID = SEC.StudentID AND SC.IsCertificate = 1
+                            )
+                            AND NOT EXISTS
+                            (
+                                SELECT 1 FROM StudentExamResult SER
+                                INNER JOIN ScheduleExamMaster SE ON SE.ScheduleExamId = SER.ScheduleExamId
+                                WHERE SER.StudentID = SEC.StudentID
+                                    AND (
+                                        SE.course_id = SEC.CourseID
+                                        OR SE.course_id = CM.SelectCourseID
+                                        )
+                            )
+                            AND NOT EXISTS
+                            (
+                                SELECT 1 FROM StudentMarksheet SMS
+                                WHERE SMS.StudentID = SEC.StudentID
+                                    AND (
+                                        SMS.CourseID = SEC.CourseID
+                                        OR SMS.CourseID = CM.SelectCourseID
+                                        )
+                            )
+                             AND NOT EXISTS
+		                    (
+		                     SELECT 1 FROM StaffStudentTransfer SST
+                                WHERE SST.StudentID = SEC.StudentID
+                                    AND (
+                                        SST.CourseID = SEC.CourseID
+                                        OR SST.CourseID = CM.SelectCourseID
+                                        )
+		                    )
+                        ) AS t1
+                        LEFT JOIN StudentMaster SM ON t1.StudentID = SM.StudentID
+                        WHERE SM.FinancialYearID IN (SELECT FinancialYearID FROM FinancialYearMaster WHERE IsDefault = 1)
+                            AND SM.BranchID = @BranchID   
+		                    GROUP BY t1.SelectCourseID	 
+                        ) as t1 
+	                    LEFT JOIN CourseMaster CM ON t1.CourseID = CM.CourseID
+	                    order by t1.Total desc";
+
+                using (SqlCommand cmd = new SqlCommand(query, con))
+                {
+                    cmd.Parameters.AddWithValue("@BranchID", branchId);
+                    con.Open();
+                    using (SqlDataReader dr = cmd.ExecuteReader())
+                    {
+                        while (dr.Read())
+                        {
+                            courseList.Add(new
+                            {
+                                CourseID = dr["CourseID"],
+                                CourseCode = dr["CourseCode"].ToString(),
+                                CourseTitle = dr["CourseTitle"].ToString(),
+                                Total = dr["Total"].ToString()
+                            });
+                        }
+                    }
+                }
+            }
+
+            return Json(courseList, JsonRequestBehavior.AllowGet);
+        }
+
+        [HttpGet]
+        public JsonResult GetAssignStudentList(int branchId, int selectCourseId)
+        {
+            var conn = ConfigurationManager.ConnectionStrings["con"];
+            if (conn == null)
+            {
+                throw new Exception("Connection string 'con' not found.");
+            }
+
+            var studentList = new List<object>();
+
+            if (branchId <= 0 || selectCourseId <= 0)
+            {
+                return Json(studentList, JsonRequestBehavior.AllowGet);
+            }
+
+            using (SqlConnection con = new SqlConnection(conn.ConnectionString))
+            {
+                string query = @"
+                    SELECT
+                        t1.CourseID,
+                        ISNULL(t1.CourseTitle, '') AS CourseTitle,
+                        t1.SelectCourseID,
+                        ISNULL(t1.SelectedCourseTitle, '') AS SelectedCourseTitle,
+                        t1.StudentID,
+                        t1.AdmissionDate,
+                        ISNULL(SM.BranchID, 0) AS BranchID,
+                        ISNULL(SM.BatchID, 0) AS BatchID,
+                        ISNULL(SM.FinancialYearID, 0) AS FinancialYearID,
+                        ISNULL(SM.StudentEnrollmentNo, '') AS StudentEnrollmentNo,
+                        ISNULL(SM.StudentStringEnrollmentNo, '') AS StudentStringEnrollmentNo,
+                        ISNULL(SM.StudentFullName, '') AS StudentFullName,
+                        ISNULL(SM.StudentMobileNo, '') AS StudentMobileNo,
+                        ISNULL(SM.StudentPhoto, '') AS StudentPhoto,
+                        ISNULL(SM.Gender, '') AS Gender,
+                        ISNULL(SM.Address, '') AS Address
+                    FROM
+                    (
+                        SELECT
+                            C.CourseID,
+                            C.CourseTitle,
+                            ISNULL(CM.SelectCourseID, C.CourseID) AS SelectCourseID,
+                            ISNULL(CM.CourseTitle, C.CourseTitle) AS SelectedCourseTitle,
+                            SEC.StudentID,
+                            SEC.AdmissionDate
+                        FROM StudentRegistrationCourse SEC
+                        LEFT JOIN CourseMaster C ON SEC.CourseID = C.CourseID
+                        LEFT JOIN
+                        (
+                            SELECT MC.SelectCourseID, MC.CourseID, C.CourseTitle
+                            FROM MasterCourse MC
+                            LEFT JOIN CourseMaster C ON MC.SelectCourseID = C.CourseID
+                        ) CM ON SEC.CourseID = CM.CourseID
+                        WHERE NOT EXISTS
+                        (
+                            SELECT 1 FROM StudentCertificate SC
+                            WHERE SC.StudentID = SEC.StudentID AND SC.IsCertificate = 1
+                        )
+                        AND NOT EXISTS
+                        (
+                            SELECT 1 FROM StudentExamResult SER
+                            INNER JOIN ScheduleExamMaster SE ON SE.ScheduleExamId = SER.ScheduleExamId
+                            WHERE SER.StudentID = SEC.StudentID
+                              AND (
+                                    SE.course_id = SEC.CourseID
+                                    OR SE.course_id = CM.SelectCourseID
+                                  )
+                        )
+                        AND NOT EXISTS
+                        (
+                            SELECT 1 FROM StudentMarksheet SMS
+                            WHERE SMS.StudentID = SEC.StudentID
+                              AND (
+                                    SMS.CourseID = SEC.CourseID
+                                    OR SMS.CourseID = CM.SelectCourseID
+                                  )
+                        )
+                        AND NOT EXISTS
+		                (
+		                 SELECT 1 FROM StaffStudentTransfer SST
+                            WHERE SST.StudentID = SEC.StudentID
+                                AND (
+                                    SST.CourseID = SEC.CourseID
+                                    OR SST.CourseID = CM.SelectCourseID
+                                    )
+		                )
+                    ) AS t1
+                    LEFT JOIN StudentMaster SM ON t1.StudentID = SM.StudentID
+                    WHERE SM.FinancialYearID IN (SELECT FinancialYearID FROM FinancialYearMaster WHERE IsDefault = 1)
+                      AND SM.BranchID = @BranchID
+                      AND t1.SelectCourseID = @SelectCourseID
+                    ORDER BY SM.StudentFullName";
+
+                using (SqlCommand cmd = new SqlCommand(query, con))
+                {
+                    cmd.Parameters.AddWithValue("@BranchID", branchId);
+                    cmd.Parameters.AddWithValue("@SelectCourseID", selectCourseId);
+                    con.Open();
+
+                    using (SqlDataReader dr = cmd.ExecuteReader())
+                    {
+                        while (dr.Read())
+                        {
+                            string rawPhoto = "http://erp.bctech.org.in" + dr["StudentPhoto"].ToString().Trim();
+                            string photoPath = "/Content/Admin/assets/Images/admin.png";
+                            if (!string.IsNullOrEmpty(rawPhoto))
+                            {
+                                photoPath = rawPhoto.StartsWith("/") || rawPhoto.StartsWith("http", StringComparison.OrdinalIgnoreCase)
+                                    ? rawPhoto
+                                    : "/" + rawPhoto;
+                            }
+
+                            studentList.Add(new
+                            {
+                                CourseID = dr["CourseID"],
+                                CourseTitle = dr["CourseTitle"].ToString(),
+                                SelectCourseID = dr["SelectCourseID"],
+                                SelectedCourseTitle = dr["SelectedCourseTitle"].ToString(),
+                                StudentID = dr["StudentID"],
+                                AdmissionDate = dr["AdmissionDate"] == DBNull.Value ? "" : Convert.ToDateTime(dr["AdmissionDate"]).ToString("dd-MMM-yyyy"),
+                                BranchID = dr["BranchID"],
+                                BatchID = dr["BatchID"],
+                                FinancialYearID = dr["FinancialYearID"],
+                                StudentEnrollmentNo = dr["StudentEnrollmentNo"].ToString(),
+                                StudentStringEnrollmentNo = dr["StudentStringEnrollmentNo"].ToString(),
+                                StudentFullName = dr["StudentFullName"].ToString(),
+                                StudentMobileNo = dr["StudentMobileNo"].ToString(),
+                                StudentPhoto = photoPath,
+                                Gender = dr["Gender"].ToString(),
+                                Address = dr["Address"].ToString()
+                            });
+                        }
+                    }
+                }
+            }
+
+            return Json(studentList, JsonRequestBehavior.AllowGet);
+        }
+
+        [HttpPost]
+        public JsonResult SaveStaffStudentTransfer(int staffUserId, int branchId, int courseId, string studentIds)
+        {
+            try
+            {
+                if (branchId <= 0)
+                {
+                    return Json(new { Status = 0, Message = "Please select a valid Branch." });
+                }
+                if (staffUserId <= 0)
+                {
+                    return Json(new { Status = 0, Message = "Please select a valid Staff/ Teacher." });
+                }
+                if (courseId <= 0)
+                {
+                    return Json(new { Status = 0, Message = "Please select a valid Course." });
+                }
+
+                var parsedStudentIds = (studentIds ?? "")
+                    .Split(new[] { '|', ',' }, StringSplitOptions.RemoveEmptyEntries)
+                    .Select(s => s.Trim())
+                    .Where(s => int.TryParse(s, out int sid) && sid > 0)
+                    .Select(int.Parse)
+                    .Distinct()
+                    .ToList();
+
+                if (parsedStudentIds.Count == 0)
+                {
+                    return Json(new { Status = 0, Message = "Please select at least one student." });
+                }
+
+                int createdByUserId = 0;
+                if (Request.Cookies["UserID"] != null)
+                {
+                    int.TryParse(Request.Cookies["UserID"].Value, out createdByUserId);
+                }
+
+                TimeZoneInfo myZone = TimeZoneInfo.FindSystemTimeZoneById("India Standard Time");
+                DateTime createdDateTime = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, myZone);
+
+                var conn = ConfigurationManager.ConnectionStrings["con"];
+                if (conn == null)
+                {
+                    throw new Exception("Connection string 'con' not found.");
+                }
+
+                using (SqlConnection con = new SqlConnection(conn.ConnectionString))
+                {
+                    con.Open();
+                    using (SqlTransaction tran = con.BeginTransaction())
+                    {
+                        try
+                        {
+                            string insertQuery = @"
+                                INSERT INTO [dbo].[StaffStudentTransfer]
+                                (
+                                    [StaffUserID],
+                                    [BranchID],
+                                    [CourseID],
+                                    [StudentID],
+                                    [CreatedDateTime],
+                                    [CreatedByUserID]
+                                )
+                                VALUES
+                                (
+                                    @StaffUserID,
+                                    @BranchID,
+                                    @CourseID,
+                                    @StudentID,
+                                    @CreatedDateTime,
+                                    @CreatedByUserID
+                                )";
+
+                            foreach (int studentId in parsedStudentIds)
+                            {
+                                using (SqlCommand cmd = new SqlCommand(insertQuery, con, tran))
+                                {
+                                    cmd.Parameters.AddWithValue("@StaffUserID", staffUserId);
+                                    cmd.Parameters.AddWithValue("@BranchID", branchId);
+                                    cmd.Parameters.AddWithValue("@CourseID", courseId);
+                                    cmd.Parameters.AddWithValue("@StudentID", studentId);
+                                    cmd.Parameters.AddWithValue("@CreatedDateTime", createdDateTime);
+                                    cmd.Parameters.AddWithValue("@CreatedByUserID", createdByUserId);
+                                    cmd.ExecuteNonQuery();
+                                }
+                            }
+
+                            tran.Commit();
+                        }
+                        catch
+                        {
+                            tran.Rollback();
+                            throw;
+                        }
+                    }
+                }
+
+                return Json(new
+                {
+                    Status = 1,
+                    Message = parsedStudentIds.Count + " student(s) transferred successfully."
+                });
+            }
+            catch (Exception ex)
+            {
+                return Json(new
+                {
+                    Status = 0,
+                    Message = "Error saving transfer: " + ex.Message
+                });
+            }
+        }
+        #endregion
+
+
+        #region Staff and Student MoveStudentBranch
+        [HttpGet]
+        public JsonResult GetStaffStudentTransferList()
+        {
+            try
+            {
+                var rawRows = new List<dynamic>();
+                string cs = ConfigurationManager.ConnectionStrings["con"].ConnectionString;
+
+                int branchId = 1;
+                if (Session["BranchID"] != null)
+                {
+                    branchId = Convert.ToInt32(Session["BranchID"]);
+                }
+                else if (Request.Cookies["BranchID"] != null && int.TryParse(Request.Cookies["BranchID"].Value, out int cookieBranchId))
+                {
+                    branchId = cookieBranchId;
+                }
+
+                using (SqlConnection con = new SqlConnection(cs))
+                {
+                    con.Open();
+
+                    string query = @"
+                SELECT t1.*,
+                       LTRIM(RTRIM(CONCAT(UM.FirstName, ' ', UM.MiddleName, ' ', UM.LastName))) AS StaffName,
+                       UM.Gender,
+                       UM.MobileNo,
+                       UM.AlternateMobileNo,
+                       UM.ProfilePhoto,
+                       CM.CourseCode,
+                       CM.CourseTitle
+                FROM (
+                    SELECT COUNT(StudentID) AS TotalStudent, StaffUserID, CourseID
+                    FROM StaffStudentTransfer
+                    WHERE BranchID = @BranchID
+                    GROUP BY StaffUserID, CourseID
+                ) AS t1
+                LEFT JOIN UserMaster UM ON t1.StaffUserID = UM.UserID
+                LEFT JOIN CourseMaster CM ON t1.CourseID = CM.CourseID
+                ORDER BY StaffName, CM.CourseTitle";
+
+                    using (SqlCommand cmd = new SqlCommand(query, con))
+                    {
+                        cmd.Parameters.AddWithValue("@BranchID", branchId);
+
+                        using (SqlDataReader dr = cmd.ExecuteReader())
+                        {
+                            while (dr.Read())
+                            {
+                                string rawPhoto = dr["ProfilePhoto"] == DBNull.Value ? "" : dr["ProfilePhoto"].ToString();
+                                string photoPath = string.IsNullOrWhiteSpace(rawPhoto)
+                                    ? "/Content/Admin/assets/images/no-image.png"
+                                    : "/Content/Upload/UserProfilePhoto/" + rawPhoto;
+
+                                rawRows.Add(new
+                                {
+                                    StaffUserID = Convert.ToInt32(dr["StaffUserID"]),
+                                    CourseID = Convert.ToInt32(dr["CourseID"]),
+                                    StaffName = dr["StaffName"].ToString(),
+                                    Gender = dr["Gender"] == DBNull.Value ? "" : dr["Gender"].ToString(),
+                                    MobileNo = dr["MobileNo"] == DBNull.Value ? "" : dr["MobileNo"].ToString(),
+                                    AlternateMobileNo = dr["AlternateMobileNo"] == DBNull.Value ? "" : dr["AlternateMobileNo"].ToString(),
+                                    ProfilePhoto = photoPath,
+                                    CourseCode = dr["CourseCode"] == DBNull.Value ? "" : dr["CourseCode"].ToString(),
+                                    CourseTitle = dr["CourseTitle"] == DBNull.Value ? "" : dr["CourseTitle"].ToString(),
+                                    TotalStudent = Convert.ToInt32(dr["TotalStudent"])
+                                });
+                            }
+                        }
+                    }
+                }
+
+                // Group by StaffUserID so each staff card shows all assigned courses at the bottom
+                var groupedList = rawRows
+                    .GroupBy(x => (int)x.StaffUserID)
+                    .Select(g =>
+                    {
+                        var first = g.First();
+                        string staffId = first.StaffUserID.ToString();
+
+                        return new
+                        {
+                            StaffUserID = first.StaffUserID,
+                            ViewEncryptedID = Encrypt(staffId + "|view"),
+                            StaffName = first.StaffName,
+                            Gender = first.Gender,
+                            MobileNo = first.MobileNo,
+                            AlternateMobileNo = first.AlternateMobileNo,
+                            ProfilePhoto = first.ProfilePhoto,
+                            TotalStudent = g.Sum(c => (int)c.TotalStudent),
+                            Courses = g.Select(c => new
+                            {
+                                CourseID = c.CourseID,
+                                CourseCode = c.CourseCode,
+                                CourseTitle = c.CourseTitle,
+                                StudentCount = c.TotalStudent
+                            }).ToList()
+                        };
+                    })
+                    .ToList();
+
+                return Json(new
+                {
+                    Status = 1,
+                    Data = groupedList
+                }, JsonRequestBehavior.AllowGet);
+            }
+            catch (Exception ex)
+            {
+                return Json(new
+                {
+                    Status = 0,
+                    Message = ex.Message
+                }, JsonRequestBehavior.AllowGet);
+            }
+        }
+        [HttpGet]
+        public JsonResult GetAssignedStudentsByStaffAndCourse(int StaffUserID, int CourseID)
+        {
+            try
+            {
+                var list = new List<object>();
+                string cs = ConfigurationManager.ConnectionStrings["con"].ConnectionString;
+
+                int branchId = 1;
+                if (Session["BranchID"] != null)
+                {
+                    branchId = Convert.ToInt32(Session["BranchID"]);
+                }
+                else if (Request.Cookies["BranchID"] != null && int.TryParse(Request.Cookies["BranchID"].Value, out int cookieBranchId))
+                {
+                    branchId = cookieBranchId;
+                }
+
+                using (SqlConnection con = new SqlConnection(cs))
+                {
+                    con.Open();
+
+                    string query = @"
+                SELECT 
+                    SST.StudentID,
+                    ISNULL(SM.StudentStringEnrollmentNo, '-') AS StudentStringEnrollmentNo,
+                    ISNULL(SM.StudentFullName, '') AS StudentFullName,
+                    ISNULL(SM.StudentMobileNo, '-') AS StudentMobileNo,
+                    ISNULL(SM.Gender, '-') AS Gender,
+                    ISNULL(SM.StudentPhoto, '') AS StudentPhoto
+                FROM StaffStudentTransfer SST
+                INNER JOIN StudentMaster SM ON SST.StudentID = SM.StudentID
+                WHERE SST.BranchID = @BranchID
+                  AND SST.StaffUserID = @StaffUserID
+                  AND SST.CourseID = @CourseID
+                ORDER BY SM.StudentFullName";
+
+                    using (SqlCommand cmd = new SqlCommand(query, con))
+                    {
+                        cmd.Parameters.AddWithValue("@BranchID", branchId);
+                        cmd.Parameters.AddWithValue("@StaffUserID", StaffUserID);
+                        cmd.Parameters.AddWithValue("@CourseID", CourseID);
+
+                        using (SqlDataReader dr = cmd.ExecuteReader())
+                        {
+                            while (dr.Read())
+                            {
+                                string rawPhoto = dr["StudentPhoto"].ToString();
+                                string photoPath = string.IsNullOrWhiteSpace(rawPhoto)
+                                    ? "/Content/Admin/assets/images/no-image.png"
+                                    : "https://erp.bctech.org.in" + rawPhoto;
+
+                                list.Add(new
+                                {
+                                    StudentID = Convert.ToInt32(dr["StudentID"]),
+                                    EnrollmentNo = dr["StudentStringEnrollmentNo"].ToString(),
+                                    StudentName = dr["StudentFullName"].ToString(),
+                                    MobileNo = dr["StudentMobileNo"].ToString(),
+                                    Gender = dr["Gender"].ToString(),
+                                    ProfilePhoto = photoPath
+                                });
+                            }
+                        }
+                    }
+                }
+
+                return Json(new
+                {
+                    Status = 1,
+                    Data = list
+                }, JsonRequestBehavior.AllowGet);
+            }
+            catch (Exception ex)
+            {
+                return Json(new
+                {
+                    Status = 0,
+                    Message = ex.Message
+                }, JsonRequestBehavior.AllowGet);
+            }
+        }
+        [HttpGet]
+        public JsonResult GetBranchStaffDropdownList()
+        {
+            try
+            {
+                var list = new List<object>();
+                string cs = ConfigurationManager.ConnectionStrings["con"].ConnectionString;
+
+                int branchId = 1;
+                if (Session["BranchID"] != null)
+                    branchId = Convert.ToInt32(Session["BranchID"]);
+                else if (Request.Cookies["BranchID"] != null && int.TryParse(Request.Cookies["BranchID"].Value, out int cookieBranchId))
+                    branchId = cookieBranchId;
+
+                using (SqlConnection con = new SqlConnection(cs))
+                {
+                    con.Open();
+                    string query = @"
+                SELECT DISTINCT U.UserID,
+                       LTRIM(RTRIM(CONCAT(U.FirstName, ' ', U.MiddleName, ' ', U.LastName))) AS StaffName
+                FROM UserMaster U
+                INNER JOIN BranchUserMaster BU ON U.UserID = BU.UserID
+                WHERE BU.BranchID = @BranchID
+                  AND U.UserCategory = 'Staff'
+                  AND U.IsActive = 1
+                ORDER BY StaffName";
+
+                    using (SqlCommand cmd = new SqlCommand(query, con))
+                    {
+                        cmd.Parameters.AddWithValue("@BranchID", branchId);
+                        using (SqlDataReader dr = cmd.ExecuteReader())
+                        {
+                            while (dr.Read())
+                            {
+                                list.Add(new
+                                {
+                                    UserID = Convert.ToInt32(dr["UserID"]),
+                                    StaffName = dr["StaffName"].ToString()
+                                });
+                            }
+                        }
+                    }
+                }
+
+                return Json(new { Status = 1, Data = list }, JsonRequestBehavior.AllowGet);
+            }
+            catch (Exception ex)
+            {
+                return Json(new { Status = 0, Message = ex.Message }, JsonRequestBehavior.AllowGet);
+            }
+        }
+        [HttpPost]
+        public JsonResult TransferStudentsToStaff(int FromStaffUserID, int ToStaffUserID, int CourseID, List<int> StudentIDs)
+        {
+            try
+            {
+                if (StudentIDs == null || StudentIDs.Count == 0)
+                    return Json(new { Status = 0, Message = "Please select at least one student." });
+
+                if (ToStaffUserID <= 0)
+                    return Json(new { Status = 0, Message = "Please select a target staff member." });
+
+                if (FromStaffUserID == ToStaffUserID)
+                    return Json(new { Status = 0, Message = "Selected staff is already assigned to these students." });
+
+                string cs = ConfigurationManager.ConnectionStrings["con"].ConnectionString;
+
+                int branchId = 1;
+                if (Session["BranchID"] != null)
+                    branchId = Convert.ToInt32(Session["BranchID"]);
+                else if (Request.Cookies["BranchID"] != null && int.TryParse(Request.Cookies["BranchID"].Value, out int cookieBranchId))
+                    branchId = cookieBranchId;
+
+                using (SqlConnection con = new SqlConnection(cs))
+                {
+                    con.Open();
+
+                    // Parameterized IN clause
+                    var paramNames = StudentIDs.Select((id, index) => "@Stu" + index).ToList();
+                    string inClause = string.Join(",", paramNames);
+
+                    string query = $@" UPDATE StaffStudentTransfer  SET StaffUserID = @ToStaffUserID  WHERE BranchID = @BranchID AND StaffUserID = @FromStaffUserID  AND CourseID = @CourseID
+                  AND StudentID IN ({inClause})";
+
+                    using (SqlCommand cmd = new SqlCommand(query, con))
+                    {
+                        cmd.Parameters.AddWithValue("@ToStaffUserID", ToStaffUserID);
+                        cmd.Parameters.AddWithValue("@BranchID", branchId);
+                        cmd.Parameters.AddWithValue("@FromStaffUserID", FromStaffUserID);
+                        cmd.Parameters.AddWithValue("@CourseID", CourseID);
+
+                        for (int i = 0; i < StudentIDs.Count; i++)
+                        {
+                            cmd.Parameters.AddWithValue(paramNames[i], StudentIDs[i]);
+                        }
+
+                        int rowsAffected = cmd.ExecuteNonQuery();
+                        return Json(new { Status = 1, Message = $"{rowsAffected} student(s) moved successfully." });
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                return Json(new { Status = 0, Message = ex.Message });
+            }
+        }
+        [HttpPost]
+        public JsonResult RemoveAssignedStudents(int StaffUserID, int CourseID, List<int> StudentIDs)
+        {
+            try
+            {
+                if (StudentIDs == null || StudentIDs.Count == 0)
+                    return Json(new { Status = 0, Message = "Please select at least one student." });
+
+                string cs = ConfigurationManager.ConnectionStrings["con"].ConnectionString;
+
+                int branchId = 1;
+                if (Session["BranchID"] != null)
+                    branchId = Convert.ToInt32(Session["BranchID"]);
+                else if (Request.Cookies["BranchID"] != null && int.TryParse(Request.Cookies["BranchID"].Value, out int cookieBranchId))
+                    branchId = cookieBranchId;
+
+                using (SqlConnection con = new SqlConnection(cs))
+                {
+                    con.Open();
+
+                    var paramNames = StudentIDs.Select((id, index) => "@Stu" + index).ToList();
+                    string inClause = string.Join(",", paramNames);
+
+                    string query = $@"
+                DELETE FROM StaffStudentTransfer
+                WHERE BranchID = @BranchID
+                  AND StaffUserID = @StaffUserID
+                  AND CourseID = @CourseID
+                  AND StudentID IN ({inClause})";
+
+                    using (SqlCommand cmd = new SqlCommand(query, con))
+                    {
+                        cmd.Parameters.AddWithValue("@BranchID", branchId);
+                        cmd.Parameters.AddWithValue("@StaffUserID", StaffUserID);
+                        cmd.Parameters.AddWithValue("@CourseID", CourseID);
+
+                        for (int i = 0; i < StudentIDs.Count; i++)
+                        {
+                            cmd.Parameters.AddWithValue(paramNames[i], StudentIDs[i]);
+                        }
+
+                        int rowsAffected = cmd.ExecuteNonQuery();
+                        return Json(new { Status = 1, Message = $"{rowsAffected} student(s) removed successfully." });
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                return Json(new { Status = 0, Message = ex.Message });
+            }
+        }
+        [HttpGet]
+        public JsonResult SearchStudentCoursesAndStaff(string SearchTerm)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(SearchTerm))
+                    return Json(new { Status = 0, Message = "Please enter Enrollment No, Student Name, or Mobile No." }, JsonRequestBehavior.AllowGet);
+
+                string cs = ConfigurationManager.ConnectionStrings["con"].ConnectionString;
+
+                int branchId = 1;
+                if (Session["BranchID"] != null)
+                    branchId = Convert.ToInt32(Session["BranchID"]);
+                else if (Request.Cookies["BranchID"] != null && int.TryParse(Request.Cookies["BranchID"].Value, out int cookieBranchId))
+                    branchId = cookieBranchId;
+
+                var rows = new List<dynamic>();
+
+                using (SqlConnection con = new SqlConnection(cs))
+                {
+                    con.Open();
+                    string query = @"
+                        SELECT 
+                            SM.StudentID,
+                            ISNULL(SM.StudentStringEnrollmentNo, '') AS EnrollmentNo,
+                            ISNULL(SM.StudentFullName, '') AS StudentFullName,
+                            ISNULL(SM.StudentMobileNo, '') AS StudentMobileNo,
+                            ISNULL(SM.StudentPhoto, '') AS StudentPhoto,
+                            t1.SelectCourseID AS CourseID,
+                            ISNULL(CM.CourseCode, '') AS CourseCode,
+                            ISNULL(CM.CourseTitle, '') AS CourseTitle,
+                            ISNULL(SST.StaffUserID, 0) AS StaffUserID,
+                            ISNULL(LTRIM(RTRIM(CONCAT(UM.FirstName, ' ', UM.MiddleName, ' ', UM.LastName))), '') AS StaffName,
+                            ISNULL(UM.MobileNo, '') AS StaffMobileNo,
+                            ISNULL(UM.ProfilePhoto, '') AS StaffPhoto
+                        FROM StudentMaster SM
+                        LEFT JOIN
+                        (
+                            SELECT
+                                SEC.StudentID,
+                                ISNULL(MC.SelectCourseID, C.CourseID) AS SelectCourseID
+                            FROM StudentRegistrationCourse SEC
+                            LEFT JOIN CourseMaster C ON SEC.CourseID = C.CourseID
+                            LEFT JOIN MasterCourse MC ON SEC.CourseID = MC.CourseID
+                            WHERE NOT EXISTS
+                            (
+                                SELECT 1 FROM StudentCertificate SC
+                                WHERE SC.StudentID = SEC.StudentID AND SC.IsCertificate = 1
+                            )
+                            AND NOT EXISTS
+                            (
+                                SELECT 1 FROM StudentExamResult SER
+                                INNER JOIN ScheduleExamMaster SE ON SE.ScheduleExamId = SER.ScheduleExamId
+                                WHERE SER.StudentID = SEC.StudentID
+                                  AND (SE.course_id = SEC.CourseID OR SE.course_id = MC.SelectCourseID)
+                            )
+                            AND NOT EXISTS
+                            (
+                                SELECT 1 FROM StudentMarksheet SMS
+                                WHERE SMS.StudentID = SEC.StudentID
+                                  AND (SMS.CourseID = SEC.CourseID OR SMS.CourseID = MC.SelectCourseID)
+                            )
+                            AND NOT EXISTS
+                                (
+                                 select 1 from ExamMaster EM 
+		                            LEFT JOIN ScheduleExamMaster SEM ON EM.ScheduleExamId = EM.ScheduleExamId
+		                            where EM.StudentID NOT IN (select StudentID from StudentExamResult)
+                                    AND EM.StudentID = SEC.StudentID
+                                        AND (
+                                            SEM.course_id = SEC.CourseID
+                                            OR SEM.course_id = CM.SelectCourseID
+                                            )
+				 
+                                )
+                        ) AS t1 ON SM.StudentID = t1.StudentID
+                        LEFT JOIN CourseMaster CM ON t1.SelectCourseID = CM.CourseID
+                        LEFT JOIN StaffStudentTransfer SST 
+                            ON SST.StudentID = SM.StudentID 
+                           AND SST.CourseID = t1.SelectCourseID
+                           AND SST.BranchID = @BranchID
+                        LEFT JOIN UserMaster UM ON SST.StaffUserID = UM.UserID
+                        WHERE SM.BranchID = @BranchID
+                          AND (ISNULL(SM.StudentStringEnrollmentNo, '') LIKE @Term)
+                        ORDER BY SM.StudentFullName, CM.CourseTitle";
+
+                    using (SqlCommand cmd = new SqlCommand(query, con))
+                    {
+                        cmd.Parameters.AddWithValue("@BranchID", branchId);
+                        cmd.Parameters.AddWithValue("@Term", "%" + SearchTerm.Trim() + "%");
+
+                        using (SqlDataReader dr = cmd.ExecuteReader())
+                        {
+                            while (dr.Read())
+                            {
+                                string rawStuPhoto = dr["StudentPhoto"].ToString();
+                                string stuPhoto = "https://erp.bctech.org.in" + rawStuPhoto;
+
+
+                                string rawStaffPhoto = dr["StaffPhoto"].ToString();
+                                string staffPhoto = "/Content/Upload/UserProfilePhoto/" + rawStaffPhoto;
+
+                                rows.Add(new
+                                {
+                                    StudentID = Convert.ToInt32(dr["StudentID"]),
+                                    EnrollmentNo = dr["EnrollmentNo"].ToString(),
+                                    StudentFullName = dr["StudentFullName"].ToString(),
+                                    StudentMobileNo = dr["StudentMobileNo"].ToString(),
+                                    StudentPhoto = stuPhoto,
+                                    CourseID = dr["CourseID"] == DBNull.Value ? 0 : Convert.ToInt32(dr["CourseID"]),
+                                    CourseCode = dr["CourseCode"].ToString(),
+                                    CourseTitle = dr["CourseTitle"].ToString(),
+                                    StaffUserID = dr["StaffUserID"] == DBNull.Value ? 0 : Convert.ToInt32(dr["StaffUserID"]),
+                                    StaffName = dr["StaffName"].ToString(),
+                                    StaffMobileNo = dr["StaffMobileNo"].ToString(),
+                                    StaffPhoto = staffPhoto
+                                });
+                            }
+                        }
+                    }
+                }
+
+                var groupedStudents = rows
+                    .GroupBy(r => (int)r.StudentID)
+                    .Select(g =>
+                    {
+                        var first = g.First();
+                        var courses = g
+                            .Where(x => (int)x.CourseID > 0)
+                            .Select(x => new
+                            {
+                                CourseID = x.CourseID,
+                                CourseCode = x.CourseCode,
+                                CourseTitle = x.CourseTitle,
+                                StaffUserID = x.StaffUserID,
+                                StaffName = x.StaffName,
+                                StaffMobileNo = x.StaffMobileNo,
+                                StaffPhoto = x.StaffPhoto
+                            })
+                            .ToList();
+
+                        return new
+                        {
+                            StudentID = first.StudentID,
+                            EnrollmentNo = first.EnrollmentNo,
+                            StudentFullName = first.StudentFullName,
+                            StudentMobileNo = first.StudentMobileNo,
+                            StudentPhoto = first.StudentPhoto,
+                            Courses = courses
+                        };
+                    })
+                    .ToList();
+
+                return Json(new
+                {
+                    Status = 1,
+                    Data = groupedStudents
+                }, JsonRequestBehavior.AllowGet);
+            }
+            catch (Exception ex)
+            {
+                return Json(new
+                {
+                    Status = 0,
+                    Message = ex.Message
+                }, JsonRequestBehavior.AllowGet);
+            }
+        }
+        [HttpPost]
+        public JsonResult AssignOrMoveStudentCourses(int ToStaffUserID, List<StudentCourseMoveItem> Items)
+        {
+            try
+            {
+                if (Items == null || Items.Count == 0)
+                    return Json(new { Status = 0, Message = "Please select at least one course." });
+
+                if (ToStaffUserID <= 0)
+                    return Json(new { Status = 0, Message = "Please select a staff member." });
+
+                string cs = ConfigurationManager.ConnectionStrings["con"].ConnectionString;
+
+                int branchId = 1;
+                if (Session["BranchID"] != null)
+                    branchId = Convert.ToInt32(Session["BranchID"]);
+                else if (Request.Cookies["BranchID"] != null && int.TryParse(Request.Cookies["BranchID"].Value, out int cookieBranchId))
+                    branchId = cookieBranchId;
+
+                int createdByUserId = 0;
+                if (Request.Cookies["UserID"] != null)
+                {
+                    int.TryParse(Request.Cookies["UserID"].Value, out createdByUserId);
+                }
+
+                TimeZoneInfo myZone = TimeZoneInfo.FindSystemTimeZoneById("India Standard Time");
+                DateTime createdDateTime = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, myZone);
+
+                using (SqlConnection con = new SqlConnection(cs))
+                {
+                    con.Open();
+
+                    foreach (var item in Items)
+                    {
+                        string checkQuery = @"
+                    SELECT COUNT(1)
+                    FROM StaffStudentTransfer
+                    WHERE BranchID = @BranchID
+                      AND StudentID = @StudentID
+                      AND CourseID = @CourseID";
+
+                        int exists = 0;
+                        using (SqlCommand checkCmd = new SqlCommand(checkQuery, con))
+                        {
+                            checkCmd.Parameters.AddWithValue("@BranchID", branchId);
+                            checkCmd.Parameters.AddWithValue("@StudentID", item.StudentID);
+                            checkCmd.Parameters.AddWithValue("@CourseID", item.CourseID);
+                            exists = Convert.ToInt32(checkCmd.ExecuteScalar());
+                        }
+
+                        if (exists > 0)
+                        {
+                            string updateQuery = @"
+                        UPDATE StaffStudentTransfer
+                        SET StaffUserID = @ToStaffUserID
+                        WHERE BranchID = @BranchID
+                          AND StudentID = @StudentID
+                          AND CourseID = @CourseID";
+
+                            using (SqlCommand updateCmd = new SqlCommand(updateQuery, con))
+                            {
+                                updateCmd.Parameters.AddWithValue("@ToStaffUserID", ToStaffUserID);
+                                updateCmd.Parameters.AddWithValue("@BranchID", branchId);
+                                updateCmd.Parameters.AddWithValue("@StudentID", item.StudentID);
+                                updateCmd.Parameters.AddWithValue("@CourseID", item.CourseID);
+                                updateCmd.ExecuteNonQuery();
+                            }
+                        }
+                        else
+                        {
+                            string insertQuery = @"
+                        INSERT INTO [dbo].[StaffStudentTransfer]
+                        (
+                            [StaffUserID],
+                            [BranchID],
+                            [CourseID],
+                            [StudentID],
+                            [CreatedDateTime],
+                            [CreatedByUserID]
+                        )
+                        VALUES
+                        (
+                            @StaffUserID,
+                            @BranchID,
+                            @CourseID,
+                            @StudentID,
+                            @CreatedDateTime,
+                            @CreatedByUserID
+                        )";
+
+                            using (SqlCommand insertCmd = new SqlCommand(insertQuery, con))
+                            {
+                                insertCmd.Parameters.AddWithValue("@StaffUserID", ToStaffUserID);
+                                insertCmd.Parameters.AddWithValue("@BranchID", branchId);
+                                insertCmd.Parameters.AddWithValue("@CourseID", item.CourseID);
+                                insertCmd.Parameters.AddWithValue("@StudentID", item.StudentID);
+                                insertCmd.Parameters.AddWithValue("@CreatedDateTime", createdDateTime);
+                                insertCmd.Parameters.AddWithValue("@CreatedByUserID", createdByUserId);
+                                insertCmd.ExecuteNonQuery();
+                            }
+                        }
+                    }
+                }
+
+                return Json(new
+                {
+                    Status = 1,
+                    Message = $"{Items.Count} course(s) assigned/moved successfully."
+                });
+            }
+            catch (Exception ex)
+            {
+                return Json(new
+                {
+                    Status = 0,
+                    Message = ex.Message
+                });
+            }
+        }
+        [HttpPost]
+        public JsonResult MoveStudentBranch(string StudentId, int TargetBranchId)
+        {
+            if (string.IsNullOrWhiteSpace(StudentId) || TargetBranchId <= 0)
+            {
+                return Json(new { IsSuccess = false, Message = "Invalid student or target branch." });
+            }
+
+            using (SqlConnection con = new SqlConnection(CS))
+            {
+                con.Open();
+                SqlTransaction trans = con.BeginTransaction();
+
+                try
+                {
+                    string decryptedValue = Decrypt(StudentId);
+                    string idPart = decryptedValue.Contains("|") ? decryptedValue.Split('|')[0] : decryptedValue;
+
+                    if (!int.TryParse(idPart, out int decryptedStudentId) || decryptedStudentId <= 0)
+                    {
+                        trans.Rollback();
+                        return Json(new { IsSuccess = false, Message = "Invalid student ID." });
+                    }
+
+                    // 1. Verify student exists and get current BranchID
+                    int currentBranchId = 0;
+                    using (SqlCommand chkCmd = new SqlCommand(
+                        "SELECT ISNULL(BranchID, 0) FROM StudentMaster WHERE StudentID = @StudentID", con, trans))
+                    {
+                        chkCmd.Parameters.AddWithValue("@StudentID", decryptedStudentId);
+                        object result = chkCmd.ExecuteScalar();
+
+                        if (result == null || result == DBNull.Value)
+                        {
+                            trans.Rollback();
+                            return Json(new { IsSuccess = false, Message = "Student record not found." });
+                        }
+
+                        currentBranchId = Convert.ToInt32(result);
+                    }
+
+                    if (currentBranchId == TargetBranchId)
+                    {
+                        trans.Rollback();
+                        return Json(new { IsSuccess = false, Message = "Student is already assigned to the selected branch." });
+                    }
+
+                    // 2. Get OrganizationID of Target Branch
+                    int targetOrgId = 0;
+                    using (SqlCommand orgCmd = new SqlCommand(
+                        "SELECT ISNULL(OrganizationID, 1) FROM BranchMaster WHERE BranchID = @BranchID", con, trans))
+                    {
+                        orgCmd.Parameters.AddWithValue("@BranchID", TargetBranchId);
+                        object orgObj = orgCmd.ExecuteScalar();
+                        if (orgObj != null && orgObj != DBNull.Value)
+                        {
+                            targetOrgId = Convert.ToInt32(orgObj);
+                        }
+                    }
+
+                    // 3. Update StudentMaster BranchID & isTransfer
+                    string updateStudentSql = @"
+                UPDATE StudentMaster
+                SET BranchID = @TargetBranchId,
+                    OrganizationID = CASE WHEN @TargetOrgId > 0 THEN @TargetOrgId ELSE OrganizationID END,
+                    isTransfer = 1
+                WHERE StudentID = @StudentID";
+
+                    using (SqlCommand updCmd = new SqlCommand(updateStudentSql, con, trans))
+                    {
+                        updCmd.Parameters.AddWithValue("@TargetBranchId", TargetBranchId);
+                        updCmd.Parameters.AddWithValue("@TargetOrgId", targetOrgId);
+                        updCmd.Parameters.AddWithValue("@StudentID", decryptedStudentId);
+                        updCmd.ExecuteNonQuery();
+                    }
+
+                    // 4. Pehle Student ke current StaffStudentTransfer records GET karein
+                    var transferList = new List<dynamic>();
+                    string getTransfersSql = @"
+                SELECT StaffUserID, BranchID, CourseID, StudentID
+                FROM StaffStudentTransfer
+                WHERE StudentID = @StudentID
+                  AND BranchID = @OldBranchID";
+
+                    using (SqlCommand getCmd = new SqlCommand(getTransfersSql, con, trans))
+                    {
+                        getCmd.Parameters.AddWithValue("@StudentID", decryptedStudentId);
+                        getCmd.Parameters.AddWithValue("@OldBranchID", currentBranchId);
+
+                        using (SqlDataReader dr = getCmd.ExecuteReader())
+                        {
+                            while (dr.Read())
+                            {
+                                transferList.Add(new
+                                {
+                                    StaffUserID = Convert.ToInt32(dr["StaffUserID"]),
+                                    BranchID = Convert.ToInt32(dr["BranchID"]),
+                                    CourseID = Convert.ToInt32(dr["CourseID"]),
+                                    StudentID = Convert.ToInt32(dr["StudentID"])
+                                });
+                            }
+                        }
+                    }
+
+                    // 5. Har row par loop chala kar check karein: Exam Result -> Match -> Update ya Delete
+                    foreach (var item in transferList)
+                    {
+                        // A. Check: Kya is student ka is course ka StudentExamResult already exist karta hai?
+                        string examCheckSql = @"
+                    SELECT COUNT(1)
+                    FROM StudentExamResult SER
+                    INNER JOIN ScheduleExamMaster SE ON SE.ScheduleExamId = SER.ScheduleExamId
+                    LEFT JOIN MasterCourse MC ON SE.course_id = MC.CourseID
+                    WHERE SER.StudentID = @StudentID
+                      AND (SE.course_id = @CourseID OR MC.SelectCourseID = @CourseID)";
+
+                        int hasExamResult = 0;
+                        using (SqlCommand examCmd = new SqlCommand(examCheckSql, con, trans))
+                        {
+                            examCmd.Parameters.AddWithValue("@StudentID", item.StudentID);
+                            examCmd.Parameters.AddWithValue("@CourseID", item.CourseID);
+                            hasExamResult = Convert.ToInt32(examCmd.ExecuteScalar());
+                        }
+
+                        // Agar Exam Result hai toh skip karein (na update, na delete)
+                        if (hasExamResult > 0)
+                        {
+                            continue;
+                        }
+
+                        // B. Check: Kya TargetBranchId mein same StaffUserID & CourseID match hota hai?
+                        string matchCheckSql = @"
+                    SELECT COUNT(1)
+                    FROM StaffStudentTransfer
+                    WHERE BranchID = @TargetBranchId
+                      AND CourseID = @CourseID
+                      AND StaffUserID = @StaffUserID";
+
+                        int isMatchInTarget = 0;
+                        using (SqlCommand matchCmd = new SqlCommand(matchCheckSql, con, trans))
+                        {
+                            matchCmd.Parameters.AddWithValue("@TargetBranchId", TargetBranchId);
+                            matchCmd.Parameters.AddWithValue("@CourseID", item.CourseID);
+                            matchCmd.Parameters.AddWithValue("@StaffUserID", item.StaffUserID);
+                            isMatchInTarget = Convert.ToInt32(matchCmd.ExecuteScalar());
+                        }
+
+                        if (isMatchInTarget > 0)
+                        {
+                            // Match mila -> Check duplicate aur BranchID UPDATE karein
+                            string updateSql = @"
+                        IF NOT EXISTS (
+                            SELECT 1 FROM StaffStudentTransfer
+                            WHERE StudentID = @StudentID
+                              AND BranchID = @TargetBranchId
+                              AND CourseID = @CourseID
+                              AND StaffUserID = @StaffUserID
+                        )
+                        BEGIN
+                            UPDATE StaffStudentTransfer
+                            SET BranchID = @TargetBranchId
+                            WHERE StudentID = @StudentID
+                              AND BranchID = @OldBranchID
+                              AND CourseID = @CourseID
+                              AND StaffUserID = @StaffUserID
+                        END
+                        ELSE
+                        BEGIN
+                            DELETE FROM StaffStudentTransfer
+                            WHERE StudentID = @StudentID
+                              AND BranchID = @OldBranchID
+                              AND CourseID = @CourseID
+                              AND StaffUserID = @StaffUserID
+                        END";
+
+                            using (SqlCommand updTransferCmd = new SqlCommand(updateSql, con, trans))
+                            {
+                                updTransferCmd.Parameters.AddWithValue("@StudentID", item.StudentID);
+                                updTransferCmd.Parameters.AddWithValue("@OldBranchID", currentBranchId);
+                                updTransferCmd.Parameters.AddWithValue("@TargetBranchId", TargetBranchId);
+                                updTransferCmd.Parameters.AddWithValue("@CourseID", item.CourseID);
+                                updTransferCmd.Parameters.AddWithValue("@StaffUserID", item.StaffUserID);
+                                updTransferCmd.ExecuteNonQuery();
+                            }
+                        }
+                        else
+                        {
+                            // Match nahi mila -> DELETE karein
+                            string deleteSql = @"
+                        DELETE FROM StaffStudentTransfer
+                        WHERE StudentID = @StudentID
+                          AND BranchID = @OldBranchID
+                          AND CourseID = @CourseID
+                          AND StaffUserID = @StaffUserID";
+
+                            using (SqlCommand delTransferCmd = new SqlCommand(deleteSql, con, trans))
+                            {
+                                delTransferCmd.Parameters.AddWithValue("@StudentID", item.StudentID);
+                                delTransferCmd.Parameters.AddWithValue("@OldBranchID", currentBranchId);
+                                delTransferCmd.Parameters.AddWithValue("@CourseID", item.CourseID);
+                                delTransferCmd.Parameters.AddWithValue("@StaffUserID", item.StaffUserID);
+                                delTransferCmd.ExecuteNonQuery();
+                            }
+                        }
+                    }
+
+                    trans.Commit();
+                    return Json(new { IsSuccess = true, Message = "Student moved to the new branch successfully." });
+                }
+                catch (Exception ex)
+                {
+                    trans.Rollback();
+                    return Json(new { IsSuccess = false, Message = "Error moving student: " + ex.Message });
+                }
+            }
+        }
+        #endregion
+
+        #region GetStudentExamResultList
+
+        public ActionResult StudentExamResultView()
+        {
+            return View("~/Views/bctechadmin/StudentExamResultView.cshtml");
+        }
+
+        [HttpGet]
+        public JsonResult GetStudentExamResultList(string SearchText = "", int PageNumber = 1, int PageSize = 10)
+        {
+            try
+            {
+                int totalRecords = 0;
+                var list = new List<object>();
+
+                string query = @"
+            ;WITH CTE_Result AS
+            (
+                SELECT 
+                    SE.ScheduleExamId,
+                    B.BranchCode AS Branch,
+                    B.BranchName,
+                    CONVERT(VARCHAR(10), SE.ExamScheduleDate, 23) AS ExamScheduleDate,
+                    C.CourseTitle AS Course,
+                    SE.PracticalExamTime,
+                    SE.TheoryExamTime,
+                    COUNT(DISTINCT HT.StudentID) AS TotalStudent,
+                    COUNT(*) OVER() AS TotalRecords
+                FROM ScheduleExamMaster SE
+                LEFT JOIN CourseMaster C ON C.CourseID = SE.course_id
+                LEFT JOIN BranchMaster B ON B.BranchID = SE.BranchID
+                LEFT JOIN HallTicketMaster HT ON HT.ScheduleExamId = SE.ScheduleExamId
+                WHERE (@SearchText IS NULL OR @SearchText = ''
+                       OR B.BranchCode LIKE '%' + @SearchText + '%'
+                       OR C.CourseTitle LIKE '%' + @SearchText + '%'
+                       OR CONVERT(VARCHAR(10), SE.ExamScheduleDate, 23) LIKE '%' + @SearchText + '%')
+                GROUP BY 
+                    SE.ScheduleExamId,
+                    B.BranchCode,
+                    B.BranchName,
+                    SE.ExamScheduleDate,
+                    C.CourseTitle,
+                    SE.PracticalExamTime,
+                    SE.TheoryExamTime
+            )
+            SELECT *
+            FROM CTE_Result
+            ORDER BY ExamScheduleDate DESC, ScheduleExamId DESC
+            OFFSET (@PageNumber - 1) * @PageSize ROWS
+            FETCH NEXT @PageSize ROWS ONLY;";
+
+                using (SqlConnection con = new SqlConnection(CS))
+                {
+                    using (SqlCommand cmd = new SqlCommand(query, con))
+                    {
+                        cmd.CommandType = CommandType.Text;
+                        cmd.Parameters.AddWithValue("@SearchText", string.IsNullOrWhiteSpace(SearchText) ? (object)DBNull.Value : SearchText.Trim());
+                        cmd.Parameters.AddWithValue("@PageNumber", PageNumber);
+                        cmd.Parameters.AddWithValue("@PageSize", PageSize);
+
+                        con.Open();
+                        using (SqlDataReader rdr = cmd.ExecuteReader())
+                        {
+                            while (rdr.Read())
+                            {
+                                if (totalRecords == 0 && rdr["TotalRecords"] != DBNull.Value)
+                                {
+                                    totalRecords = Convert.ToInt32(rdr["TotalRecords"]);
+                                }
+
+                                list.Add(new
+                                {
+                                    ScheduleExamId = rdr["ScheduleExamId"] != DBNull.Value ? Convert.ToInt32(rdr["ScheduleExamId"]) : 0,
+                                    Branch = rdr["Branch"]?.ToString() ?? "",
+                                    BranchName = rdr["BranchName"]?.ToString() ?? "",
+                                    ExamScheduleDate = rdr["ExamScheduleDate"]?.ToString() ?? "",
+                                    Course = rdr["Course"]?.ToString() ?? "",
+                                    PracticalExamTime = rdr["PracticalExamTime"]?.ToString() ?? "",
+                                    TheoryExamTime = rdr["TheoryExamTime"]?.ToString() ?? "",
+                                    TotalStudent = rdr["TotalStudent"] != DBNull.Value ? Convert.ToInt32(rdr["TotalStudent"]) : 0
+                                });
+                            }
+                        }
+                    }
+                }
+
+                return Json(new
+                {
+                    Status = true,
+                    TotalRecords = totalRecords,
+                    Data = list
+                }, JsonRequestBehavior.AllowGet);
+            }
+            catch (Exception ex)
+            {
+                return Json(new
+                {
+                    Status = false,
+                    Message = ex.Message,
+                    TotalRecords = 0,
+                    Data = new List<object>()
+                }, JsonRequestBehavior.AllowGet);
+            }
+        }
+        #endregion
+        #region Student Exam Result Entry
+        [HttpGet]
+        public ActionResult StudentExamResultEntry(int? id)
+        {
+            return View("~/Views/bctechadmin/StudentExamResultEntry.cshtml");
+        }
+        [HttpGet]
+        public JsonResult GetStudentExamResultEntryData(int scheduleExamId)
+        {
+            try
+            {
+                object header = null;
+                var students = new List<object>();
+
+                string headerQuery = @"
+            SELECT 
+                SE.ScheduleExamId,
+                CONVERT(VARCHAR(10), SE.ExamScheduleDate, 23) AS ExamScheduleDate,
+                C.CourseTitle,
+                SE.NoOfQuestion,
+                SE.ExamTime,
+                SE.ExamTotalMarks,
+                SE.PracticalExamTime,
+                SE.TheoryExamTime
+            FROM ScheduleExamMaster SE
+            LEFT JOIN CourseMaster C ON C.CourseID = SE.course_id
+            WHERE SE.ScheduleExamId = @ScheduleExamId;";
+
+                string studentQuery = @"
+            SELECT 
+                SD.StudentID,
+                SD.StudentFullName,
+                SD.StudentStringEnrollmentNo,
+                E.ExamID,
+                ISNULL(ER.TotalQuestion, 0) AS TotalQuestion,
+                ISNULL(ER.AttemptQuestion, 0) AS AttemptQuestion,
+                ISNULL(ER.NotAttemptQuestion, 0) AS NotAttemptQuestion,
+                ISNULL(ER.CorrectAnswer, 0) AS CorrectAnswer,
+                ISNULL(ER.WrongAnswer, 0) AS WrongAnswer,
+                CAST(
+                    (CAST(SE.ExamTotalMarks AS DECIMAL(18,2)) / NULLIF(CAST(SE.NoOfQuestion AS DECIMAL(18,2)), 0)) 
+                    * CAST(ISNULL(ER.CorrectAnswer, 0) AS DECIMAL(18,2)) 
+                AS DECIMAL(18,0)) AS TheoryExamMark,
+                ISNULL(SER.PracticalExamMark, 0) AS PracticalExamMark,
+                STUFF((
+                    SELECT '||' + ISNULL(P.PracticalFile, '') + '::' + ISNULL(P.Remark, '')
+                    FROM ExamMaster EP
+                    INNER JOIN PracticalExamDescMaster P ON P.ExamId = EP.ExamId
+                    WHERE EP.ScheduleExamId = E.ScheduleExamId
+                      AND EP.StudentID = E.StudentID
+                      AND ISNULL(EP.PracticalExamID, 0) > 0
+                    ORDER BY P.PracticalExamDescID ASC
+                    FOR XML PATH(''), TYPE
+                ).value('.', 'NVARCHAR(MAX)'), 1, 2, '') AS PracticalFilesRaw
+            FROM ExamResult ER
+            LEFT JOIN ExamMaster E ON ER.ExamID = E.ExamID
+            LEFT JOIN StudentMaster SD ON SD.StudentID = E.StudentID
+            LEFT JOIN ScheduleExamMaster SE ON SE.ScheduleExamId = E.ScheduleExamId
+            LEFT JOIN StudentExamResult SER ON SER.StudentID = E.StudentID AND SER.ScheduleExamId = @ScheduleExamId
+            WHERE E.ScheduleExamId = @ScheduleExamId
+            ORDER BY SD.StudentFullName ASC;";
+
+                using (SqlConnection con = new SqlConnection(CS))
+                {
+                    con.Open();
+
+                    using (SqlCommand cmd = new SqlCommand(headerQuery, con))
+                    {
+                        cmd.CommandType = CommandType.Text;
+                        cmd.Parameters.AddWithValue("@ScheduleExamId", scheduleExamId);
+
+                        using (SqlDataReader rdr = cmd.ExecuteReader())
+                        {
+                            if (rdr.Read())
+                            {
+                                header = new
+                                {
+                                    ScheduleExamId = Convert.ToInt32(rdr["ScheduleExamId"]),
+                                    ExamScheduleDate = rdr["ExamScheduleDate"]?.ToString() ?? "",
+                                    CourseTitle = rdr["CourseTitle"]?.ToString() ?? "",
+                                    NoOfQuestion = rdr["NoOfQuestion"] != DBNull.Value ? Convert.ToInt32(rdr["NoOfQuestion"]) : 0,
+                                    ExamTime = rdr["ExamTime"]?.ToString() ?? "0",
+                                    ExamTotalMarks = rdr["ExamTotalMarks"] != DBNull.Value ? Convert.ToDecimal(rdr["ExamTotalMarks"]) : 0,
+                                    PracticalExamTime = rdr["PracticalExamTime"]?.ToString() ?? "",
+                                    TheoryExamTime = rdr["TheoryExamTime"]?.ToString() ?? ""
+                                };
+                            }
+                        }
+                    }
+
+                    using (SqlCommand cmd = new SqlCommand(studentQuery, con))
+                    {
+                        cmd.CommandType = CommandType.Text;
+                        cmd.Parameters.AddWithValue("@ScheduleExamId", scheduleExamId);
+
+                        using (SqlDataReader rdr = cmd.ExecuteReader())
+                        {
+                            while (rdr.Read())
+                            {
+                                var practicalFiles = new List<object>();
+                                string rawFiles = rdr["PracticalFilesRaw"]?.ToString() ?? "";
+
+                                if (!string.IsNullOrWhiteSpace(rawFiles))
+                                {
+                                    var entries = rawFiles.Split(new[] { "||" }, StringSplitOptions.RemoveEmptyEntries);
+                                    foreach (var entry in entries)
+                                    {
+                                        var parts = entry.Split(new[] { "::" }, StringSplitOptions.None);
+                                        string filePath = parts.Length > 0 ? parts[0].Trim() : "";
+                                        string remark = parts.Length > 1 ? parts[1].Trim() : "";
+
+                                        if (!string.IsNullOrWhiteSpace(filePath))
+                                        {
+                                            string fullUrl = "https://examerp.bctech.org.in/" + filePath.TrimStart('/');
+                                            string fileName = !string.IsNullOrWhiteSpace(remark)
+                                                ? remark
+                                                : System.IO.Path.GetFileName(filePath);
+
+                                            practicalFiles.Add(new
+                                            {
+                                                FileUrl = fullUrl,
+                                                FileName = fileName
+                                            });
+                                        }
+                                    }
+                                }
+
+                                students.Add(new
+                                {
+                                    StudentID = rdr["StudentID"] != DBNull.Value ? Convert.ToInt32(rdr["StudentID"]) : 0,
+                                    StudentFullName = rdr["StudentFullName"]?.ToString() ?? "",
+                                    StudentStringEnNo = rdr["StudentStringEnrollmentNo"]?.ToString() ?? "",
+                                    ExamID = rdr["ExamID"] != DBNull.Value ? Convert.ToInt32(rdr["ExamID"]) : 0,
+                                    TotalQuestion = Convert.ToInt32(rdr["TotalQuestion"]),
+                                    AttemptQuestion = Convert.ToInt32(rdr["AttemptQuestion"]),
+                                    NotAttemptQuestion = Convert.ToInt32(rdr["NotAttemptQuestion"]),
+                                    CorrectAnswer = Convert.ToInt32(rdr["CorrectAnswer"]),
+                                    WrongAnswer = Convert.ToInt32(rdr["WrongAnswer"]),
+                                    TheoryExamMark = rdr["TheoryExamMark"] != DBNull.Value ? Convert.ToDecimal(rdr["TheoryExamMark"]) : 0,
+                                    PracticalExamMark = rdr["PracticalExamMark"] != DBNull.Value ? Convert.ToDecimal(rdr["PracticalExamMark"]) : 0,
+                                    PracticalFiles = practicalFiles
+                                });
+                            }
+                        }
+                    }
+                }
+
+                return Json(new
+                {
+                    Status = true,
+                    Header = header,
+                    Students = students
+                }, JsonRequestBehavior.AllowGet);
+            }
+            catch (Exception ex)
+            {
+                return Json(new
+                {
+                    Status = false,
+                    Message = ex.Message
+                }, JsonRequestBehavior.AllowGet);
+            }
+        }
+        [HttpPost]
+        public ActionResult DownloadAllPracticalFilesByEnrollment(string payload)
+        {
+            if (string.IsNullOrWhiteSpace(payload))
+            {
+                return new HttpStatusCodeResult(400, "Invalid request payload.");
+            }
+
+            try
+            {
+                var serializer = new System.Web.Script.Serialization.JavaScriptSerializer();
+                var request = serializer.Deserialize<DownloadAllPracticalFilesRequest>(payload);
+
+                if (request == null || request.Files == null || request.Files.Count == 0)
+                {
+                    return new HttpStatusCodeResult(400, "No files provided.");
+                }
+
+                // Enable TLS 1.2 and bypass SSL certificate mismatch on local/IIS
+                System.Net.ServicePointManager.SecurityProtocol =
+                    System.Net.SecurityProtocolType.Tls12 |
+                    System.Net.SecurityProtocolType.Tls11 |
+                    System.Net.SecurityProtocolType.Tls;
+                System.Net.ServicePointManager.ServerCertificateValidationCallback = delegate { return true; };
+
+                string safeFolder = string.IsNullOrWhiteSpace(request.EnrollmentNo)
+                    ? "StudentFiles"
+                    : request.EnrollmentNo.Trim();
+
+                foreach (char c in System.IO.Path.GetInvalidFileNameChars())
+                {
+                    safeFolder = safeFolder.Replace(c, '_');
+                }
+
+                using (var memoryStream = new System.IO.MemoryStream())
+                {
+                    using (var archive = new System.IO.Compression.ZipArchive(memoryStream, System.IO.Compression.ZipArchiveMode.Create, true))
+                    {
+                        var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                        using (var webClient = new System.Net.WebClient())
+                        {
+                            for (int i = 0; i < request.Files.Count; i++)
+                            {
+                                var fileItem = request.Files[i];
+                                if (string.IsNullOrWhiteSpace(fileItem.FileUrl)) continue;
+
+                                Uri uri = new Uri(fileItem.FileUrl);
+                                string urlFileName = System.IO.Path.GetFileName(uri.LocalPath);
+
+                                string safeFileName = string.IsNullOrWhiteSpace(fileItem.FileName)
+                                    ? urlFileName
+                                    : fileItem.FileName.Trim();
+
+                                foreach (char c in System.IO.Path.GetInvalidFileNameChars())
+                                {
+                                    safeFileName = safeFileName.Replace(c, '_');
+                                }
+
+                                string sourceExt = System.IO.Path.GetExtension(uri.LocalPath);
+                                if (!string.IsNullOrEmpty(sourceExt) && string.IsNullOrEmpty(System.IO.Path.GetExtension(safeFileName)))
+                                {
+                                    safeFileName += sourceExt;
+                                }
+
+                                // Prevent duplicate filename collisions inside the same folder
+                                string uniqueFileName = safeFileName;
+                                int counter = 1;
+                                while (usedNames.Contains(uniqueFileName))
+                                {
+                                    string nameOnly = System.IO.Path.GetFileNameWithoutExtension(safeFileName);
+                                    string extOnly = System.IO.Path.GetExtension(safeFileName);
+                                    uniqueFileName = nameOnly + "_" + counter + extOnly;
+                                    counter++;
+                                }
+                                usedNames.Add(uniqueFileName);
+
+                                byte[] fileBytes = webClient.DownloadData(fileItem.FileUrl);
+
+                                var zipEntry = archive.CreateEntry(safeFolder + "/" + uniqueFileName, System.IO.Compression.CompressionLevel.Optimal);
+                                using (var entryStream = zipEntry.Open())
+                                {
+                                    entryStream.Write(fileBytes, 0, fileBytes.Length);
+                                }
+                            }
+                        }
+                    }
+
+                    string zipDownloadName = safeFolder + ".zip";
+                    return File(memoryStream.ToArray(), "application/zip", zipDownloadName);
+                }
+            }
+            catch (Exception ex)
+            {
+                return new HttpStatusCodeResult(500, "Download failed: " + ex.Message);
+            }
+        }
+        [HttpPost]
+        public JsonResult SaveStudentExamResultEntry(StudentExamResultSaveRequest model)
+        {
+            if (model == null || model.Results == null || model.Results.Count == 0)
+            {
+                return Json(new { Status = false, Message = "No marks data received." });
+            }
+
+            try
+            {
+                string upsertQuery = @"
+            IF EXISTS (SELECT 1 FROM StudentExamResult WHERE ScheduleExamId = @ScheduleExamId AND StudentID = @StudentID)
+            BEGIN
+                UPDATE StudentExamResult
+                SET ExamID = @ExamID,
+                    TheoryExamMark = @TheoryExamMark,
+                    PracticalExamMark = @PracticalExamMark
+                WHERE ScheduleExamId = @ScheduleExamId AND StudentID = @StudentID;
+            END
+            ELSE
+            BEGIN
+                INSERT INTO StudentExamResult (ScheduleExamId, StudentID, ExamID, TheoryExamMark, PracticalExamMark)
+                VALUES (@ScheduleExamId, @StudentID, @ExamID, @TheoryExamMark, @PracticalExamMark);
+            END";
+
+                using (SqlConnection con = new SqlConnection(CS))
+                {
+                    con.Open();
+                    using (SqlTransaction tran = con.BeginTransaction())
+                    {
+                        try
+                        {
+                            foreach (var item in model.Results)
+                            {
+                                using (SqlCommand cmd = new SqlCommand(upsertQuery, con, tran))
+                                {
+                                    cmd.CommandType = CommandType.Text;
+                                    cmd.Parameters.AddWithValue("@ScheduleExamId", model.ScheduleExamId);
+                                    cmd.Parameters.AddWithValue("@StudentID", item.StudentID);
+                                    cmd.Parameters.AddWithValue("@ExamID", item.ExamID);
+                                    cmd.Parameters.AddWithValue("@TheoryExamMark", item.TheoryExamMark);
+                                    cmd.Parameters.AddWithValue("@PracticalExamMark", item.PracticalExamMark);
+                                    cmd.ExecuteNonQuery();
+                                }
+                            }
+
+                            tran.Commit();
+                        }
+                        catch
+                        {
+                            tran.Rollback();
+                            throw;
+                        }
+                    }
+                }
+
+                return Json(new { Status = true, Message = "Exam marks saved successfully!" });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { Status = false, Message = ex.Message });
+            }
+        }
+        [HttpGet]
+        public JsonResult GetStudentExamResultModalDetail(int scheduleExamId)
+        {
+            try
+            {
+                var list = new List<object>();                
+
+                using (var con = new System.Data.SqlClient.SqlConnection(CS))
+                {
+                    string query = @"
+                SELECT 
+                    SM.StudentID,
+                    SM.StudentFullName,
+                    SM.StudentStringEnrollmentNo,
+                    SEM.ScheduleExamId,
+                    ISNULL(TH.TheoryExamID, 0) AS TheoryExamID,
+                    ISNULL(PR.PracticalExamID, 0) AS PracticalExamID,
+                    ISNULL(TH.AttemptQuestion, 0) AS AttemptQuestion,
+                    ISNULL(TH.NotAttemptQuestion, 0) AS NotAttemptQuestion,
+                    ISNULL(TH.CorrectAnswer, 0) AS CorrectAnswer,
+                    ISNULL(TH.WrongAnswer, 0) AS WrongAnswer,
+                    CAST((CAST(SEM.ExamTotalMarks AS DECIMAL(18,2)) / NULLIF(CAST(SEM.NoOfQuestion AS DECIMAL(18,2)), 0)) * CAST(ISNULL(TH.CorrectAnswer, 0) AS DECIMAL(18,2)) AS DECIMAL(18,0)) AS TheoryExamMark,
+                    ISNULL(SER.PracticalExamMark, 0) AS PracticalExamMark
+                FROM (
+                    SELECT DISTINCT ScheduleExamId, StudentID
+                    FROM ExamMaster
+                    WHERE ScheduleExamId = @ScheduleExamId
+                ) EM
+                LEFT JOIN StudentMaster SM ON SM.StudentID = EM.StudentID
+                LEFT JOIN ScheduleExamMaster SEM ON SEM.ScheduleExamId = EM.ScheduleExamId
+                OUTER APPLY (
+                    SELECT TOP 1
+                        E.ExamID AS TheoryExamID,
+                        ER.AttemptQuestion,
+                        ER.NotAttemptQuestion,
+                        ER.CorrectAnswer,
+                        ER.WrongAnswer
+                    FROM ExamMaster E
+                    INNER JOIN ExamResult ER ON ER.ExamID = E.ExamID
+                    WHERE E.ScheduleExamId = EM.ScheduleExamId 
+                      AND E.StudentID = EM.StudentID
+                    ORDER BY E.ExamID ASC
+                ) TH
+                OUTER APPLY (
+                    SELECT TOP 1
+                        E.ExamID AS PracticalExamID
+                    FROM ExamMaster E
+                    WHERE E.ScheduleExamId = EM.ScheduleExamId 
+                      AND E.StudentID = EM.StudentID
+                      AND (TH.TheoryExamID IS NULL OR E.ExamID <> TH.TheoryExamID)
+                    ORDER BY E.ExamID DESC
+                ) PR
+                LEFT JOIN StudentExamResult SER 
+                    ON SER.ScheduleExamId = EM.ScheduleExamId 
+                   AND SER.StudentID = EM.StudentID
+                               ORDER BY  SM.StudentStringEnrollmentNo ASC";
+
+                    using (var cmd = new System.Data.SqlClient.SqlCommand(query, con))
+                    {
+                        cmd.Parameters.AddWithValue("@ScheduleExamId", scheduleExamId);
+                        con.Open();
+
+                        using (var rdr = cmd.ExecuteReader())
+                        {
+                            while (rdr.Read())
+                            {
+                                string theoryExamId = rdr["TheoryExamID"]?.ToString() ?? "0";
+                                string practicalExamId = rdr["PracticalExamID"]?.ToString() ?? "0";
+
+                                string encryptedTheoryExamNo = (theoryExamId != "0" && !string.IsNullOrEmpty(theoryExamId))
+                                        ? HttpUtility.UrlEncode(Encrypt(theoryExamId))
+                                        : "";
+
+                                string encryptedPracticalExamNo = (practicalExamId != "0" && !string.IsNullOrEmpty(practicalExamId))
+                                    ? HttpUtility.UrlEncode(Encrypt(practicalExamId))
+                                    : "";
+
+                                list.Add(new
+                                {
+                                    StudentId = rdr["StudentID"],
+                                    StudentFullName = rdr["StudentFullName"]?.ToString() ?? "-",
+                                    StudentStringEnNo = rdr["StudentStringEnrollmentNo"]?.ToString() ?? "-",
+                                    TheoryExamId = theoryExamId,
+                                    PracticalExamId = practicalExamId,
+                                    EncryptedTheoryExamNo = encryptedTheoryExamNo,
+                                    EncryptedPracticalExamNo = encryptedPracticalExamNo,
+                                    AttemptQuestion = rdr["AttemptQuestion"],
+                                    NotAttemptQuestion = rdr["NotAttemptQuestion"],
+                                    CorrectAnswer = rdr["CorrectAnswer"],
+                                    WrongAnswer = rdr["WrongAnswer"],
+                                    TheoryExamMark = rdr["TheoryExamMark"],
+                                    PracticalExamMark = rdr["PracticalExamMark"]
+                                });
+                            }
+                        }
+                    }
+                }
+
+                return Json(new { Status = true, Data = list }, JsonRequestBehavior.AllowGet);
+            }
+            catch (Exception ex)
+            {
+                return Json(new { Status = false, Message = ex.Message }, JsonRequestBehavior.AllowGet);
+            }
+        }
+        private string EncryptExamId(string clearText)
+        {
+            string encryptionKey = "BCTECH"; // Replace with your actual encryption key from ExamController if different
+            byte[] clearBytes = System.Text.Encoding.Unicode.GetBytes(clearText);
+            using (System.Security.Cryptography.Aes encryptor = System.Security.Cryptography.Aes.Create())
+            {
+                var pdb = new System.Security.Cryptography.Rfc2898DeriveBytes(encryptionKey, new byte[] {
+            0x49, 0x76, 0x61, 0x6e, 0x20, 0x4d, 0x65, 0x64, 0x76, 0x65, 0x64, 0x65, 0x76
+        });
+                encryptor.Key = pdb.GetBytes(32);
+                encryptor.IV = pdb.GetBytes(16);
+                using (var ms = new System.IO.MemoryStream())
+                {
+                    using (var cs = new System.Security.Cryptography.CryptoStream(ms, encryptor.CreateEncryptor(), System.Security.Cryptography.CryptoStreamMode.Write))
+                    {
+                        cs.Write(clearBytes, 0, clearBytes.Length);
+                        cs.Close();
+                    }
+                    return Convert.ToBase64String(ms.ToArray());
+                }
+            }
+        }
+        [HttpGet]
+        public ActionResult StudentExamResult(string examno = "")
+        {
+            if (string.IsNullOrWhiteSpace(examno))
+            {
+                ViewBag.IsExamSheet = false;
+                return View();
+            }
+
+            ViewBag.IsExamSheet = true;
+
+            int examId = 0;
+            try
+            {
+                string decrypted = Decrypt(examno);
+                if (!int.TryParse(decrypted, out examId) || examId <= 0)
+                {
+                    string aesDecrypted = DecryptAesExamId(examno);
+                    int.TryParse(aesDecrypted, out examId);
+                }
+            }
+            catch
+            {
+                examId = 0;
+            }
+
+            string defaultAvatar = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='145' height='175' viewBox='0 0 145 175'><rect width='145' height='175' fill='%23f1f5f9'/><circle cx='72.5' cy='62' r='28' fill='%23cbd5e1'/><path d='M25 155c0-26 21-45 47.5-45s47.5 19 47.5 45' fill='%23cbd5e1'/></svg>";
+
+            if (examId <= 0)
+            {
+                ViewBag.ErrorMessage = "Invalid or expired exam link.";
+                return View();
+            }
+
+            using (SqlConnection con = new SqlConnection(CS))
+            {
+                con.Open();
+
+                // 1. Fetch Student, Schedule Exam & Result Summary
+                string headerQuery = @"
+            SELECT TOP 1
+                EM.ExamID,
+                EM.ScheduleExamId,
+                SM.StudentID,
+                ISNULL(SM.StudentFullName, '-') AS StudentFullName,
+                ISNULL(NULLIF(SM.StudentStringEnrollmentNo, ''), '-') AS StudentStringEnNo,
+                ISNULL(SM.StudentPhoto, '') AS StudentPhoto,
+                ISNULL(CM.CourseTitle, '-') AS CourseTitle,
+                ISNULL(REPLACE(CONVERT(VARCHAR(11), SEM.ExamScheduleDate, 106), ' ', '-'), '-') AS ExamDate,
+                ISNULL(SEM.TheoryExamTime, '-') AS TheoryExamTime,
+                ISNULL(SEM.PracticalExamTime, '-') AS PracticalExamTime,
+                ISNULL(SEM.ExamTotalMarks, 0) AS ExamTotalMarks,
+                ISNULL(SEM.NoOfQuestion, 0) AS NoOfQuestion,
+                ISNULL(ER.AttemptQuestion, 0) AS AttemptQuestion,
+                ISNULL(ER.NotAttemptQuestion, 0) AS NotAttemptQuestion,
+                ISNULL(ER.CorrectAnswer, 0) AS CorrectAnswer,
+                ISNULL(ER.WrongAnswer, 0) AS WrongAnswer,
+                CAST((CAST(SEM.ExamTotalMarks AS DECIMAL(18,2)) / NULLIF(CAST(SEM.NoOfQuestion AS DECIMAL(18,2)), 0)) * CAST(ISNULL(ER.CorrectAnswer, 0) AS DECIMAL(18,2)) AS DECIMAL(18,0)) AS TheoryExamMark
+            FROM ExamMaster EM
+            LEFT JOIN StudentMaster SM ON SM.StudentID = EM.StudentID
+            LEFT JOIN ScheduleExamMaster SEM ON SEM.ScheduleExamId = EM.ScheduleExamId
+            LEFT JOIN CourseMaster CM ON CM.CourseID = SEM.course_id
+            LEFT JOIN ExamResult ER ON ER.ExamID = EM.ExamID
+            WHERE EM.ExamID = @ExamID";
+
+                bool isTheoryExam = false;
+                string theoryTime = "-";
+                string practicalTime = "-";
+
+                using (SqlCommand cmd = new SqlCommand(headerQuery, con))
+                {
+                    cmd.Parameters.AddWithValue("@ExamID", examId);
+                    using (SqlDataReader rdr = cmd.ExecuteReader())
+                    {
+                        if (rdr.Read())
+                        {
+                            ViewBag.student_full_name = rdr["StudentFullName"].ToString();
+                            ViewBag.student_String_En_No = rdr["StudentStringEnNo"].ToString();
+
+                            string rawPhoto = rdr["StudentPhoto"]?.ToString()?.Trim() ?? "";
+                            if (string.IsNullOrEmpty(rawPhoto))
+                            {
+                                ViewBag.student_photo = defaultAvatar;
+                            }
+                            else if (rawPhoto.StartsWith("http", StringComparison.OrdinalIgnoreCase) || rawPhoto.StartsWith("/") || rawPhoto.StartsWith("data:"))
+                            {
+                                ViewBag.student_photo = rawPhoto;
+                            }
+                            else
+                            {
+                                ViewBag.student_photo = "/Content/Upload/StudentPhoto/" + rawPhoto;
+                            }
+
+                            ViewBag.course_title = rdr["CourseTitle"].ToString();
+                            ViewBag.Practical_Exam_Date = rdr["ExamDate"].ToString();
+
+                            theoryTime = rdr["TheoryExamTime"].ToString();
+                            practicalTime = rdr["PracticalExamTime"].ToString();
+
+                            ViewBag.Exam_Total_Marks = rdr["ExamTotalMarks"].ToString();
+                            ViewBag.No_Of_Question = rdr["NoOfQuestion"].ToString();
+                            ViewBag.attempt_question = rdr["AttemptQuestion"].ToString();
+                            ViewBag.not_attempt_question = rdr["NotAttemptQuestion"].ToString();
+                            ViewBag.correct_answer = rdr["CorrectAnswer"].ToString();
+                            ViewBag.wrong_answer = rdr["WrongAnswer"].ToString();
+                            ViewBag.practical_exam_mark = rdr["TheoryExamMark"] != DBNull.Value ? rdr["TheoryExamMark"].ToString() : "0";
+                        }
+                        else
+                        {
+                            ViewBag.ErrorMessage = "Exam record not found.";
+                            return View();
+                        }
+                    }
+                }
+
+                // 2. Fetch Student Attempted Questions & Selected Options (ExamDesc + MCQQuestions + MCQAnswer)
+                string questionQuery = @"
+            SELECT 
+                ED.ExamDescID,
+                ED.question_id AS QuestionID,
+                ISNULL(ED.objective_id, 0) AS SelectedObjectiveID,
+                REPLACE(REPLACE(ISNULL(QM.questions, ''), '<p>', ''), '</p>', '') AS QuestionText,
+                ISNULL(ANS.objective_id, 0) AS CorrectObjectiveID
+            FROM ExamDesc ED
+            INNER JOIN MCQQuestions QM ON QM.question_id = ED.question_id
+            LEFT JOIN MCQAnswer ANS ON ANS.question_id = ED.question_id
+            WHERE ED.ExamId = @ExamID
+            ORDER BY ED.ExamDescID ASC";
+
+                var questions = new List<(int QuestionId, string QuestionText, int SelectedObjId, int CorrectObjId)>();
+
+                using (SqlCommand cmdQ = new SqlCommand(questionQuery, con))
+                {
+                    cmdQ.Parameters.AddWithValue("@ExamID", examId);
+                    using (SqlDataReader rdrQ = cmdQ.ExecuteReader())
+                    {
+                        while (rdrQ.Read())
+                        {
+                            questions.Add((
+                                Convert.ToInt32(rdrQ["QuestionID"]),
+                                rdrQ["QuestionText"].ToString(),
+                                Convert.ToInt32(rdrQ["SelectedObjectiveID"]),
+                                Convert.ToInt32(rdrQ["CorrectObjectiveID"])
+                            ));
+                        }
+                    }
+                }
+
+                StringBuilder sbHtml = new StringBuilder();
+
+                if (questions.Count > 0)
+                {
+                    isTheoryExam = true;
+                    int qNo = 1;
+
+                    foreach (var q in questions)
+                    {
+                        sbHtml.Append("<div class='mb-4 pb-3 border-bottom'>");
+                        sbHtml.Append($"<h6 class='fw-semibold text-dark mb-2'>{qNo}. &nbsp; {q.QuestionText}</h6>");
+                        sbHtml.Append("<table class='ms-4' style='width: 95%;'><tbody>");
+
+                        string correctLetter = "";
+                        string correctText = "";
+
+                        string optQuery = @"
+                    WITH a AS (
+                        SELECT 
+                            ROW_NUMBER() OVER (ORDER BY objective_id ASC) AS rn,
+                            objective_id,
+                            REPLACE(REPLACE(ISNULL(objectives, ''), '<p>', ''), '</p>', '') AS optn
+                        FROM MCQOjective
+                        WHERE question_id = @QuestionID
+                    )
+                    SELECT objective_id, optn, CHAR(rn + 64) AS ans
+                    FROM a
+                    ORDER BY rn ASC";
+
+                        using (SqlCommand cmdOpt = new SqlCommand(optQuery, con))
+                        {
+                            cmdOpt.Parameters.AddWithValue("@QuestionID", q.QuestionId);
+                            using (SqlDataReader rdrOpt = cmdOpt.ExecuteReader())
+                            {
+                                while (rdrOpt.Read())
+                                {
+                                    int objId = Convert.ToInt32(rdrOpt["objective_id"]);
+                                    string letter = rdrOpt["ans"].ToString();
+                                    string optText = rdrOpt["optn"].ToString();
+
+                                    bool isSelected = (objId == q.SelectedObjId);
+                                    bool isCorrect = (objId == q.CorrectObjId);
+
+                                    if (isCorrect)
+                                    {
+                                        correctLetter = letter;
+                                        correctText = optText;
+                                    }
+
+                                    string colorStyle = "color: #333;";
+                                    if (isSelected && isCorrect)
+                                    {
+                                        colorStyle = "color: #16a34a; font-weight: bold;";
+                                    }
+                                    else if (isSelected && !isCorrect)
+                                    {
+                                        colorStyle = "color: #dc2626; font-weight: bold;";
+                                    }
+                                    else if (isCorrect)
+                                    {
+                                        colorStyle = "color: #16a34a; font-weight: bold;";
+                                    }
+
+                                    sbHtml.Append("<tr>");
+                                    sbHtml.Append($"<td style='width: 30px; vertical-align: top; padding: 3px 0; {colorStyle}'>{letter}.</td>");
+                                    sbHtml.Append($"<td style='vertical-align: top; padding: 3px 0; {colorStyle}'>{optText}</td>");
+                                    sbHtml.Append("</tr>");
+                                }
+                            }
+                        }
+
+                        sbHtml.Append("<tr>");
+                        sbHtml.Append("<td></td>");
+                        sbHtml.Append($"<td class='pt-2 text-dark'><strong>ANS: {correctLetter}</strong> &nbsp; {correctText}</td>");
+                        sbHtml.Append("</tr>");
+
+                        sbHtml.Append("</tbody></table>");
+                        sbHtml.Append("</div>");
+                        qNo++;
+                    }
+                }
+                else
+                {
+                    // 1. Fetch Assigned Practical Question PDF (PracticalExamMaster.PracticalExampdf via ExamMaster.PracticalExamID)
+                    string questionPaperUrl = "";
+                    string practicalDesc = "";
+
+                    string paperQuery = @"
+        SELECT 
+            PEM.PracticalExamID,
+            ISNULL(PEM.PracticalExampdf, '') AS PracticalExampdf,
+            ISNULL(PEM.PracticalExamDescription, '') AS PracticalExamDescription
+        FROM ExamMaster EM
+        INNER JOIN PracticalExamMaster PEM ON PEM.PracticalExamID = EM.PracticalExamID
+        WHERE EM.Examid = @ExamID
+          AND ISNULL(EM.PracticalExamID, 0) > 0";
+
+                    using (SqlCommand cmdPaper = new SqlCommand(paperQuery, con))
+                    {
+                        cmdPaper.Parameters.AddWithValue("@ExamID", examId);
+                        using (SqlDataReader rdrPaper = cmdPaper.ExecuteReader())
+                        {
+                            if (rdrPaper.Read())
+                            {
+                                string rawPdf = rdrPaper["PracticalExampdf"]?.ToString()?.Trim() ?? "";
+                                practicalDesc = rdrPaper["PracticalExamDescription"]?.ToString()?.Trim() ?? "";
+
+                                if (!string.IsNullOrWhiteSpace(rawPdf))
+                                {
+                                    questionPaperUrl = rawPdf.StartsWith("http", StringComparison.OrdinalIgnoreCase)
+                                        ? rawPdf
+                                        : "https://examerp.bctech.org.in/" + rawPdf.TrimStart('/');
+                                }
+                            }
+                        }
+                    }
+
+                    // 2. Fetch Student Uploaded Answer Files (PracticalExamDescMaster)
+                    var uploadedFiles = new List<(string FileUrl, string FileName, string Remark)>();
+                    string practicalQuery = @"
+        SELECT PracticalFile, Remark
+        FROM PracticalExamDescMaster
+        WHERE ExamID = @ExamID";
+
+                    using (SqlCommand cmdPr = new SqlCommand(practicalQuery, con))
+                    {
+                        cmdPr.Parameters.AddWithValue("@ExamID", examId);
+                        using (SqlDataReader rdrPr = cmdPr.ExecuteReader())
+                        {
+                            while (rdrPr.Read())
+                            {
+                                string file = rdrPr["PracticalFile"]?.ToString()?.Trim();
+                                string remark = rdrPr["Remark"]?.ToString()?.Trim() ?? "";
+                                if (!string.IsNullOrWhiteSpace(file))
+                                {
+                                    if (!file.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        file = "https://examerp.bctech.org.in/" + file.TrimStart('/');
+                                    }
+                                    uploadedFiles.Add((file, Path.GetFileName(file), remark));
+                                }
+                            }
+                        }
+                    }
+
+                    // 3. Side-by-Side Layout: Left = Question File (PracticalExampdf), Right = Student Answer Files
+                    sbHtml.Append("<div class='row g-4'>");
+
+                    // LEFT COLUMN: Question Paper PDF (PracticalExampdf)
+                    sbHtml.Append("<div class='col-lg-6'>");
+                    sbHtml.Append("<div class='border rounded-3 p-3 h-100 bg-light'>");
+                    sbHtml.Append("<div class='d-flex justify-content-between align-items-center mb-2'>");
+                    sbHtml.Append("<div>");
+                    sbHtml.Append("<h6 class='fw-bold text-dark mb-0'><i class='ri-file-pdf-2-line text-danger me-1'></i> Practical Question Paper</h6>");
+                    if (!string.IsNullOrWhiteSpace(practicalDesc))
+                    {
+                        sbHtml.Append($"<small class='text-muted'>{System.Web.HttpUtility.HtmlEncode(practicalDesc)}</small>");
+                    }
+                    sbHtml.Append("</div>");
+                    if (!string.IsNullOrEmpty(questionPaperUrl))
+                    {
+                        sbHtml.Append($"<a href='{questionPaperUrl}' target='_blank' class='btn btn-sm btn-outline-danger'><i class='ri-external-link-line'></i> Open PDF</a>");
+                    }
+                    sbHtml.Append("</div>");
+
+                    if (!string.IsNullOrEmpty(questionPaperUrl))
+                    {
+                        sbHtml.Append($"<iframe src='{questionPaperUrl}' style='width:100%; height:560px; border:1px solid #dee2e6; border-radius:6px; background:#fff;'></iframe>");
+                    }
+                    else
+                    {
+                        sbHtml.Append("<div class='alert alert-warning mb-0'>No Practical Question PDF found for this exam.</div>");
+                    }
+                    sbHtml.Append("</div>");
+                    sbHtml.Append("</div>");
+
+                    // RIGHT COLUMN: Student Uploaded Answer Files
+                    sbHtml.Append("<div class='col-lg-6'>");
+                    sbHtml.Append("<div class='border rounded-3 p-3 h-100 bg-white'>");
+                    sbHtml.Append("<h6 class='fw-bold text-dark mb-3'><i class='ri-upload-cloud-2-line text-primary me-1'></i> Student Answer Files</h6>");
+
+                    if (uploadedFiles.Count > 0)
+                    {
+                        int fileNo = 1;
+                        foreach (var uf in uploadedFiles)
+                        {
+                            string displayLabel = !string.IsNullOrWhiteSpace(uf.Remark) ? uf.Remark : uf.FileName;
+                            bool isPdf = uf.FileUrl.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase);
+
+                            sbHtml.Append("<div class='p-3 mb-3 border rounded bg-light'>");
+                            sbHtml.Append("<div class='d-flex justify-content-between align-items-center flex-wrap gap-2'>");
+                            sbHtml.Append("<div>");
+                            sbHtml.Append($"<div class='fw-bold text-dark'>{fileNo}. {System.Web.HttpUtility.HtmlEncode(displayLabel)}</div>");
+                            sbHtml.Append($"<div class='small text-muted'>{System.Web.HttpUtility.HtmlEncode(uf.FileName)}</div>");
+                            sbHtml.Append("</div>");
+                            sbHtml.Append($"<a href='{uf.FileUrl}' target='_blank' class='btn btn-sm btn-primary'><i class='ri-download-2-line'></i> View / Download</a>");
+                            sbHtml.Append("</div>");
+
+                            if (isPdf)
+                            {
+                                sbHtml.Append($"<div class='mt-2'><iframe src='{uf.FileUrl}' style='width:100%; height:240px; border:1px solid #dee2e6; border-radius:6px; background:#fff;'></iframe></div>");
+                            }
+
+                            sbHtml.Append("</div>");
+                            fileNo++;
+                        }
+                    }
+                    else
+                    {
+                        sbHtml.Append("<div class='alert alert-light border text-center text-muted mb-0'>Student has not uploaded any practical answer file.</div>");
+                    }
+
+                    sbHtml.Append("</div>");
+                    sbHtml.Append("</div>");
+
+                    sbHtml.Append("</div>");
+                }
+
+                ViewBag.IsTheoryExam = isTheoryExam;
+                ViewBag.Practical_Exam_Time = isTheoryExam ? theoryTime : practicalTime;
+                ViewBag.ExamQuestions = sbHtml.ToString();
+            }
+
+            return View();
+        }
+        private string DecryptAesExamId(string cipherText)
+        {
+            try
+            {
+                string encryptionKey = "BCTECH";
+                cipherText = cipherText.Replace(" ", "+");
+                switch (cipherText.Length % 4)
+                {
+                    case 2: cipherText += "=="; break;
+                    case 3: cipherText += "="; break;
+                }
+                byte[] cipherBytes = Convert.FromBase64String(cipherText);
+                using (Aes encryptor = Aes.Create())
+                {
+                    var pdb = new Rfc2898DeriveBytes(encryptionKey, new byte[] {
+                0x49, 0x76, 0x61, 0x6e, 0x20, 0x4d, 0x65, 0x64, 0x76, 0x65, 0x64, 0x65, 0x76
+            });
+                    encryptor.Key = pdb.GetBytes(32);
+                    encryptor.IV = pdb.GetBytes(16);
+                    using (var ms = new MemoryStream())
+                    {
+                        using (var cs = new CryptoStream(ms, encryptor.CreateDecryptor(), CryptoStreamMode.Write))
+                        {
+                            cs.Write(cipherBytes, 0, cipherBytes.Length);
+                            cs.Close();
+                        }
+                        return Encoding.Unicode.GetString(ms.ToArray());
+                    }
+                }
+            }
+            catch
+            {
+                return "0";
+            }
+        }
+        [HttpGet]
+        public ActionResult StudentExamResultPrint(int id = 0)
+        {
+            DataTable dtResult = new DataTable();
+
+            if (id <= 0)
+            {
+                ViewBag.course_title = "-";
+                ViewBag.Exam_schedule_Date = "-";
+                ViewBag.Exam_Total_Marks = "100";
+                return View(dtResult);
+            }
+
+            using (SqlConnection con = new SqlConnection(CS))
+            {
+                con.Open();
+
+                // 1. Header Query (Total Marks fixed to 100)
+                string headerStr = @"
+            SELECT TOP 1
+                CM.CourseTitle AS course_title,
+                REPLACE(CONVERT(VARCHAR(11), SE.ExamScheduleDate, 106), ' ', '-') AS Exam_schedule_Date,
+                100 AS Exam_Total_Marks
+            FROM ScheduleExamMaster SE
+            LEFT JOIN CourseMaster CM ON CM.CourseID = SE.course_id
+            WHERE SE.ScheduleExamId = @ScheduleExamId";
+
+                using (SqlCommand cmdH = new SqlCommand(headerStr, con))
+                {
+                    cmdH.Parameters.AddWithValue("@ScheduleExamId", id);
+                    using (SqlDataReader rdrH = cmdH.ExecuteReader())
+                    {
+                        if (rdrH.Read())
+                        {
+                            ViewBag.course_title = rdrH["course_title"]?.ToString() ?? "-";
+                            ViewBag.Exam_schedule_Date = rdrH["Exam_schedule_Date"]?.ToString() ?? "-";
+                            ViewBag.Exam_Total_Marks = "100";
+                        }
+                    }
+                }
+
+                // 2. Result Query (Percentage calculated out of 100)
+                string str = @"
+            WITH a AS (
+                SELECT 
+                    SD.StudentFullName AS student_full_name,
+                    SD.StudentStringEnrollmentNo AS student_String_En_No,
+                    100 AS Exam_Total_Marks,
+                    SER.PracticalExamMark AS practical_exam_mark,
+                    SER.TheoryExamMark AS theory_exam_mark,
+                    (ISNULL(SER.PracticalExamMark, 0) + ISNULL(SER.TheoryExamMark, 0)) AS Total,
+                    CAST(
+                        ((CAST(ISNULL(SER.PracticalExamMark, 0) AS DECIMAL(18, 2)) + CAST(ISNULL(SER.TheoryExamMark, 0) AS DECIMAL(18, 2))) * 100) / 100.0
+                    AS DECIMAL(18, 2)) AS Percentage
+                FROM StudentExamResult SER
+                LEFT JOIN ScheduleExamMaster SE ON SE.ScheduleExamId = SER.ScheduleExamId
+                LEFT JOIN StudentMaster SD ON SD.StudentID = SER.StudentID
+                WHERE SER.ScheduleExamId = @ScheduleExamId
+            )
+            SELECT 
+                A.*,
+                CASE 
+                    WHEN A.Percentage > 35 THEN 'PASS' 
+                    WHEN A.Percentage <= 35 THEN 'FAIL' 
+                    ELSE 'FAIL'
+                END AS Result,
+                CASE 
+                    WHEN A.Percentage >= 70 THEN 'A+' 
+                    WHEN A.Percentage >= 60 THEN 'A' 
+                    WHEN A.Percentage >= 50 THEN 'B+' 
+                    WHEN A.Percentage >= 40 THEN 'B' 
+                    WHEN A.Percentage >= 36 THEN 'C' 
+                    ELSE 'FAIL' 
+                END AS Grade,
+                CASE 
+                    WHEN A.Percentage >= 70 THEN 'Distinction' 
+                    WHEN A.Percentage >= 60 THEN 'First' 
+                    WHEN A.Percentage >= 50 THEN 'Second' 
+                    WHEN A.Percentage >= 36 THEN 'Third' 
+                    ELSE 'FAIL' 
+                END AS ClassR
+            FROM a
+            ORDER BY a.student_full_name";
+
+                using (SqlCommand cmd = new SqlCommand(str, con))
+                {
+                    cmd.Parameters.AddWithValue("@ScheduleExamId", id);
+                    using (SqlDataAdapter adapter = new SqlDataAdapter(cmd))
+                    {
+                        adapter.Fill(dtResult);
+                    }
+                }
+            }
+
+            return View(dtResult);
+        }
+        #endregion
+
+
+
     }
 }

@@ -341,7 +341,7 @@
 
                     $.each(response, function (i, item) {
                         $("#ddlBranchHeadUser").append(
-                            '<option value="' + item.UserID + '">' + item.Username + '</option>'
+                            '<option value="' + item.UserID + '">' + item.FirstName + ' ' + item.MiddleName + ' ' + item.LastName + '  - (' + item.BranchName + ')</option>'
                         );
                     });
                 },

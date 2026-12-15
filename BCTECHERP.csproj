@@ -376,6 +376,7 @@
     <Content Include="Content\Admin\assets\Images\BCTECHLogo1.png" />
     <Content Include="Content\Admin\assets\Images\behance.png" />
     <Content Include="Content\Admin\assets\Images\blue-man.jpg" />
+    <Content Include="Content\Admin\assets\Images\branch.png" />
     <Content Include="Content\Admin\assets\Images\burn.png" />
     <Content Include="Content\Admin\assets\Images\calendar-3d.png" />
     <Content Include="Content\Admin\assets\Images\canada.png" />
@@ -663,10 +664,12 @@
     <Compile Include="Models\MaterialCategoryMaster.cs" />
     <Compile Include="Models\MaterialMasterModel.cs" />
     <Compile Include="Models\PurchaseViewModel.cs" />
+    <Compile Include="Models\SecureCode.cs" />
     <Compile Include="Models\StudentDocumentMaster.cs" />
     <Compile Include="Models\StudentEnquiryCourseModel.cs" />
     <Compile Include="Models\StudentEnquiryFollowUpModel.cs" />
     <Compile Include="Models\StudentEnquiryModel.cs" />
+    <Compile Include="Models\StudentExamResult.cs" />
     <Compile Include="Models\StudentMasterViewModel.cs" />
     <Compile Include="Models\SupplierPartyMaster.cs" />
     <Compile Include="Models\UnitMasterModel.cs" />
@@ -855,7 +858,15 @@
     <Content Include="Views\bctechadmin\ReExamHallTicketGenerate.cshtml" />
     <Content Include="Views\bctechadmin\StudentDocumentMaster.cshtml" />
     <Content Include="Views\bctechadmin\StudentFeeReceiptPrint.cshtml" />
+    <Content Include="Views\bctechadmin\ManageExamResult.cshtml" />
     <Content Include="Views\bctechadmin\StudentExamination.cshtml" />
+    <Content Include="Views\bctechadmin\AssignStudentToStaff.cshtml" />
+    <Content Include="Views\bctechadmin\StudentToStaffAssignView.cshtml" />
+    <Content Include="Views\bctechadmin\StudentsExamResult.cshtml" />
+    <Content Include="Views\bctechadmin\StudentExamResultEntry.cshtml" />
+    <Content Include="Views\bctechadmin\StudentExamResult.cshtml" />
+    <Content Include="Views\bctechadmin\StudentExamResultView.cshtml" />
+    <Content Include="Views\bctechadmin\StudentExamResultPrint.cshtml" />
     <None Include="Web.Debug.config">
       <DependentUpon>Web.config</DependentUpon>
     </None>

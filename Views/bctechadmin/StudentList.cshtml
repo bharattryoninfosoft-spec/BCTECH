@@ -32,7 +32,6 @@
         <a href="/bctechadmin/CreateStudentAdmission" class="btn btn-primary text-white">
             <i class="ri-add-line me-1"></i> New Student Admission
         </a>
- 
 
     </div>
 
@@ -41,6 +40,8 @@
         <table class="table table-hover align-middle border-bottom mb-0" id="tblStudent">
             <thead class="bg-light">
                 <tr class="text-secondary fs-13">
+                    <!-- Increased width slightly to fit 4 action icons cleanly -->
+                    <th width="135" class="text-center">Action</th>
                     <th width="40" class="text-center">SR</th>
                     <th style="min-width: 175px;">Enrollment No</th>
                     <th>Student Name</th>
@@ -48,7 +49,6 @@
                     <th width="120">Branch</th>
                     <th width="120">Batch</th>
                     <th width="100">Admission Date</th>
-                    <th width="110" class="text-center">Action</th>
                 </tr>
             </thead>
             <tbody id="tblStudentBody">
@@ -72,12 +72,53 @@
 
 </div>
 
+<!-- Move Student Branch Modal -->
+<div class="modal fade" id="moveBranchModal" tabindex="-1" aria-labelledby="moveBranchModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 rounded-10">
+            <div class="modal-header border-bottom">
+                <h5 class="modal-title fw-semibold" id="moveBranchModalLabel">
+                    <i class="ri-arrow-left-right-line text-warning me-1"></i> Move Student Branch
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4">
+                <input type="hidden" id="hfMoveStudentId" />
+
+                <div class="mb-3">
+                    <label class="form-label text-muted fs-13 mb-1">Student Name</label>
+                    <input type="text" id="txtMoveStudentName" class="form-control bg-light" readonly />
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label text-muted fs-13 mb-1">Current Branch</label>
+                    <input type="text" id="txtCurrentBranch" class="form-control bg-light" readonly />
+                </div>
+
+                <div class="mb-2">
+                    <label for="ddlTargetBranch" class="form-label fw-medium">Select Target Branch <span class="text-danger">*</span></label>
+                    <select id="ddlTargetBranch" class="form-select">
+                        <option value="">-- Select Branch --</option>
+                    </select>
+                </div>
+            </div>
+            <div class="modal-footer border-top">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" id="btnSaveMoveBranch" class="btn btn-primary text-white">
+                    <i class="ri-save-line me-1"></i> Save & Move
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
 @section Scripts {
     <script>
         $(document).ready(function () {
 
             // Initial Data Fetch
             GetStudentList(1);
+            LoadBranchDropdown();
 
             // Search Events
             $("#btnSearch").click(function () {
@@ -90,6 +131,11 @@
                 searchTimeout = setTimeout(function () {
                     GetStudentList(1);
                 }, 400);
+            });
+
+            // Save & Move Button Click
+            $("#btnSaveMoveBranch").click(function () {
+                SaveMoveBranch();
             });
 
         });
@@ -123,8 +169,18 @@
                         $.each(data, function (i, item) {
                             srNo++;
                             var recordId = item.DeleteEncryptedID || item.EncryptedID || item.StudentID;
+                            var safeName = (item.StudentFullName || '-').replace(/'/g, "\\'").replace(/"/g, "&quot;");
+                            var safeBranch = (item.BranchName || '-').replace(/'/g, "\\'").replace(/"/g, "&quot;");
 
                             html += "<tr>";
+
+                            html += "<td class='text-center text-nowrap'>";
+                            html += "<a href='/bctechadmin/CreateStudentAdmission?id=" + (item.ViewEncryptedID || recordId) + "&mode=V' class='me-2' title='View'><i class='ri-eye-line text-info fs-16'></i></a>";
+                            html += "<a href='/bctechadmin/CreateStudentAdmission?id=" + (item.EditEncryptedID || recordId) + "' class='me-2' title='Edit'><i class='ri-edit-box-line text-primary fs-16'></i></a>";
+                            html += "<a href='javascript:void(0)' onclick='OpenMoveBranchModal(\"" + recordId + "\", \"" + safeName + "\", \"" + safeBranch + "\")' class='me-2' title='Move Branch'><i class='ri-arrow-left-right-line text-warning fs-16'></i></a>";
+                            html += "<a href='javascript:void(0)' onclick='DeleteStudent(\"" + recordId + "\")' title='Delete'><i class='ri-delete-bin-line text-danger fs-16'></i></a>";
+                            html += "</td>";
+
                             html += "<td class='text-center fw-bold text-muted fs-13'>" + srNo + "</td>";
                             html += "<td class='text-nowrap'><span class='fw-semibold text-primary fs-13'>" + (item.EnrollmentNo || '-') + "</span></td>";
                             html += "<td><strong class='text-dark fs-13'>" + (item.StudentFullName || '-') + "</strong></td>";
@@ -132,13 +188,6 @@
                             html += "<td class='text-secondary fs-13'>" + (item.BranchName || '-') + "</td>";
                             html += "<td class='text-secondary fs-13'>" + (item.BatchTitle || '-') + "</td>";
                             html += "<td class='text-secondary fs-13'>" + (item.AdmissionDate || '-') + "</td>";
-
-                            // Actions: Redirects to dedicated CreateStudentAdmission page with Encrypted ID
-                            html += "<td class='text-center'>";
-                            html += "<a href='/bctechadmin/CreateStudentAdmission?id=" + (item.ViewEncryptedID || recordId) + "&mode=V' class='me-2' title='View'><i class='ri-eye-line text-info fs-16'></i></a>";
-                            html += "<a href='/bctechadmin/CreateStudentAdmission?id=" + (item.EditEncryptedID || recordId) + "' class='me-2' title='Edit'><i class='ri-edit-box-line text-primary fs-16'></i></a>";
-                            html += "<a href='javascript:void(0)' onclick='DeleteStudent(\"" + recordId + "\")' title='Delete'><i class='ri-delete-bin-line text-danger fs-16'></i></a>";
-                            html += "</td>";
 
                             html += "</tr>";
                         });
@@ -153,6 +202,78 @@
                 },
                 error: function () {
                     $("#tblStudentBody").html("<tr><td colspan='8' class='text-center text-danger py-4'>Failed to load data. Please try again.</td></tr>");
+                }
+            });
+        }
+
+        // Store all active branches globally
+        var allBranchesList = [];
+
+        function LoadBranchDropdown() {
+            $.ajax({
+                type: "GET",
+                url: "/bctechadmin/GetBranchList",
+                dataType: "json",
+                success: function (res) {
+                    if (res.Status === 1 && res.Data) {
+                        allBranchesList = res.Data;
+                    }
+                }
+            });
+        }
+
+        function OpenMoveBranchModal(studentId, studentName, currentBranch) {
+            $("#hfMoveStudentId").val(studentId);
+            $("#txtMoveStudentName").val(studentName);
+            $("#txtCurrentBranch").val(currentBranch);
+
+            // Populate dropdown excluding the student's current branch
+            var options = '<option value="">-- Select Branch --</option>';
+            $.each(allBranchesList, function (i, branch) {
+                if ((branch.BranchName || '').trim().toLowerCase() !== (currentBranch || '').trim().toLowerCase()) {
+                    options += '<option value="' + branch.BranchID + '">' + branch.BranchName + '</option>';
+                }
+            });
+            $("#ddlTargetBranch").html(options);
+
+            $("#moveBranchModal").modal("show");
+        }
+
+        // Save & Move Student Branch
+        function SaveMoveBranch() {
+            var studentId = $("#hfMoveStudentId").val();
+            var targetBranchId = $("#ddlTargetBranch").val();
+
+            if (!targetBranchId) {
+                toastr.warning("Please select a target branch.");
+                return;
+            }
+
+            var btn = $("#btnSaveMoveBranch");
+            btn.prop("disabled", true).html("<span class='spinner-border spinner-border-sm me-1'></span> Moving...");
+
+            $.ajax({
+                type: "POST",
+                url: "/bctechadmin/MoveStudentBranch",
+                data: {
+                    StudentId: studentId,
+                    TargetBranchId: targetBranchId
+                },
+                success: function (res) {
+                    if (res.IsSuccess) {
+                        $("#moveBranchModal").modal("hide");
+                        toastr.success(res.Message || "Student moved to new branch successfully.");
+                        var currentPage = parseInt($("#hfPageNumber").val()) || 1;
+                        GetStudentList(currentPage);
+                    } else {
+                        Swal.fire('Error', res.Message || 'Failed to move student.', 'error');
+                    }
+                },
+                error: function () {
+                    Swal.fire('Error', 'An error occurred while moving the student.', 'error');
+                },
+                complete: function () {
+                    btn.prop("disabled", false).html('<i class="ri-save-line me-1"></i> Save & Move');
                 }
             });
         }

@@ -1,10 +1,8 @@
-@model BCTECHERP.Models.HallTicket
-@{
-    ViewBag.Title = "Generate Hall Ticket";
-    Layout = "~/Views/bctechadmin/LayoutAdmin.cshtml";
-    ViewData["ParentMenu"] = "Student Exam";
-    ViewData["PageTitle"] = "Generate Hall Ticket";
-}
+﻿@model BCTECHERP.Models.HallTicket
+@{ ViewBag.Title = "Generate Hall Ticket";
+                Layout = "~/Views/bctechadmin/LayoutAdmin.cshtml";
+                ViewData["ParentMenu"] = "Student Exam";
+                ViewData["PageTitle"] = "Generate Hall Ticket"; }
 
 <style>
     .card-custom-header {
@@ -58,35 +56,35 @@
         width: 100% !important;
     }
 
-    #tblStudentsRecords th, #tblstudent th {
-        font-size: 13px;
-        font-weight: 600;
-        color: #475569;
-        background-color: #f8fafc;
-        border-bottom: 2px solid #e2e8f0;
-        padding: 10px 12px;
-        white-space: nowrap !important;
-        overflow: visible !important;
-        text-overflow: unset !important;
-    }
+        #tblStudentsRecords th, #tblstudent th {
+            font-size: 13px;
+            font-weight: 600;
+            color: #475569;
+            background-color: #f8fafc;
+            border-bottom: 2px solid #e2e8f0;
+            padding: 10px 12px;
+            white-space: nowrap !important;
+            overflow: visible !important;
+            text-overflow: unset !important;
+        }
 
-    #tblStudentsRecords td, #tblstudent td {
-        font-size: 13px;
-        color: #334155;
-        padding: 10px 12px;
-        vertical-align: middle;
-        white-space: nowrap !important;
-        overflow: visible !important;
-        text-overflow: unset !important;
-    }
+        #tblStudentsRecords td, #tblstudent td {
+            font-size: 13px;
+            color: #334155;
+            padding: 10px 12px;
+            vertical-align: middle;
+            white-space: nowrap !important;
+            overflow: visible !important;
+            text-overflow: unset !important;
+        }
 
-    #tblstudent th:nth-child(2),
-    #tblstudent td:nth-child(2) {
-        min-width: 260px !important;
-        white-space: nowrap !important;
-        overflow: visible !important;
-        text-overflow: unset !important;
-    }
+            #tblstudent th:nth-child(2),
+            #tblstudent td:nth-child(2) {
+                min-width: 260px !important;
+                white-space: nowrap !important;
+                overflow: visible !important;
+                text-overflow: unset !important;
+            }
 
     body[data-theme="dark"] #tblstudent th,
     body[data-theme="dark"] #tblStudentsRecords th {
@@ -127,14 +125,12 @@
                                 <label class="form-label text-secondary fs-13 fw-semibold">Select Branch</label>
                                 @if (ViewBag.DropDownValueBranch != null)
                                 {
-                                    @Html.DropDownList("branch_id", (SelectList)ViewBag.DropDownValueBranch, new { @class = "form-select", @id = "branch_id", @disabled = "disabled" })
-                                }
+                    @Html.DropDownList("branch_id", (SelectList)ViewBag.DropDownValueBranch, new { @class = "form-select", @id = "branch_id", @disabled = "disabled" }) }
                                 else
                                 {
-                                    <select class="form-select" id="branch_id" name="branch_id" disabled>
-                                        <option value="0">Select Branch</option>
-                                    </select>
-                                }
+                    <select class="form-select" id="branch_id" name="branch_id" disabled>
+                        <option value="0">Select Branch</option>
+                    </select>}
                             </div>
 
                             <!-- Schedule Exam Dropdown -->
@@ -142,14 +138,12 @@
                                 <label class="form-label text-secondary fs-13 fw-semibold">Select Schedule Exam</label>
                                 @if (ViewBag.DropDownValue != null)
                                 {
-                                    @Html.DropDownList("Schedule_Exam_Id", (SelectList)ViewBag.DropDownValue, new { @class = "form-select", @id = "Schedule_Exam_Id", onchange = "OnCourseSelected(this.value)" })
-                                }
+                    @Html.DropDownList("Schedule_Exam_Id", (SelectList)ViewBag.DropDownValue, new { @class = "form-select", @id = "Schedule_Exam_Id", onchange = "OnCourseSelected(this.value)" }) }
                                 else
                                 {
-                                    <select class="form-select" id="Schedule_Exam_Id" name="Schedule_Exam_Id" onchange="OnCourseSelected(this.value)">
-                                        <option value="0">Select Schedule Exam</option>
-                                    </select>
-                                }
+                    <select class="form-select" id="Schedule_Exam_Id" name="Schedule_Exam_Id" onchange="OnCourseSelected(this.value)">
+                        <option value="0">Select Schedule Exam</option>
+                    </select>}
                             </div>
 
                             <!-- View Students Details Button -->
@@ -204,24 +198,22 @@
                                     <tbody id="tblStudentsBody">
                                         @if (ViewBag.studtable != null && !string.IsNullOrEmpty(ViewBag.studtable.ToString()))
                                         {
-                                            @Html.Raw(ViewBag.studtable)
-                                        }
+                            @Html.Raw(ViewBag.studtable) }
                                         else
                                         {
-                                            <tr>
-                                                <td>
-                                                    <div class="form-check m-0 d-flex align-items-center gap-1">
-                                                        <input type="checkbox" id="chkSelectPlaceholder" class="form-check-input" />
-                                                        <label for="chkSelectPlaceholder" class="form-check-label fs-13 cursor-pointer">Select</label>
-                                                    </div>
-                                                </td>
-                                                <td>Student Name</td>
-                                                <td>Enrollment</td>
-                                                <td>Mobile No</td>
-                                                <td>Total Fees</td>
-                                                <td>Paid Fees</td>
-                                            </tr>
-                                        }
+                            <tr>
+                                <td>
+                                    <div class="form-check m-0 d-flex align-items-center gap-1">
+                                        <input type="checkbox" id="chkSelectPlaceholder" class="form-check-input" />
+                                        <label for="chkSelectPlaceholder" class="form-check-label fs-13 cursor-pointer">Select</label>
+                                    </div>
+                                </td>
+                                <td>Student Name</td>
+                                <td>Enrollment</td>
+                                <td>Mobile No</td>
+                                <td>Total Fees</td>
+                                <td>Paid Fees</td>
+                            </tr>}
                                     </tbody>
                                 </table>
                             </div>
@@ -400,8 +392,8 @@
                             html += '<td style="min-width:260px; white-space:nowrap;">' + (s.studentName || '') + '</td>';
                             html += '<td style="min-width:130px; white-space:nowrap;">' + (s.enrollment || '') + '</td>';
                             html += '<td style="min-width:120px; white-space:nowrap;">' + (s.mobileNo || '') + '</td>';
-                            html += '<td style="min-width:110px; white-space:nowrap;">' + (s.totalFees || '₹ 0.00') + '</td>';
-                            html += '<td style="min-width:110px; white-space:nowrap;">' + (s.paidFees || '₹ 0.00') + '</td>';
+                            html += '<td style="min-width:110px; white-space:nowrap;"> ' + (s.totalFees || '₹ 0.00') + '</td>';
+                            html += '<td style="min-width:110px; white-space:nowrap;"> ' + (s.paidFees || '₹ 0.00') + '</td>';
                             html += '</tr>';
                         });
 

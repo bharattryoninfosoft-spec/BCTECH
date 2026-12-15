@@ -1,0 +1,169 @@
+﻿@using System.Data
+@model System.Data.DataTable
+
+@{
+    Layout = null;
+}
+
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Print Student Exam Result</title>
+    <style>
+        body {
+            font-family: 'Times New Roman', Times, serif;
+            color: #000;
+            margin: 15px 25px;
+        }
+
+        .header-logo {
+            text-align: center;
+            margin-bottom: 8px;
+        }
+
+            .header-logo img {
+                max-width: 340px;
+                height: auto;
+            }
+
+        .report-title {
+            text-align: center;
+            text-transform: uppercase;
+            font-size: 20px;
+            font-weight: bold;
+            margin: 8px 0 14px 0;
+            letter-spacing: 0.5px;
+        }
+
+        table.summary-table,
+        table.result-table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: center;
+        }
+
+            table.summary-table th,
+            table.summary-table td {
+                border: 1px solid #000;
+                padding: 6px 10px;
+                font-size: 15px;
+            }
+
+            table.result-table th,
+            table.result-table td {
+                border: 1px solid #000;
+                padding: 5px 7px;
+                font-size: 13px;
+            }
+
+            table.result-table th {
+                font-weight: bold;
+                background-color: #f9f9f9;
+            }
+
+        .dashed-divider {
+            border: none;
+            border-top: 1px dashed #000;
+            margin: 16px 0;
+        }
+
+        @@media print {
+            body {
+                margin: 5mm 8mm;
+            }
+
+            .no-print {
+                display: none !important;
+            }
+
+            table.result-table tr {
+                page-break-inside: avoid;
+            }
+        }
+    </style>
+</head>
+<body onload="window.print()">
+
+    <div class="no-print" style="text-align:right; margin-bottom:10px;">
+        <button type="button" onclick="window.print()" style="padding:6px 14px; cursor:pointer; font-family:sans-serif;">
+            Print Result
+        </button>
+    </div>
+
+    <div class="header-logo">
+        <img src="/Content/clientcss/img/logo.png"
+             alt="Bharatiya Computer Technology (B.C. Tech)"
+             onerror="this.style.display='none'; document.getElementById('fallbackHeader').style.display='block';" />
+        <div id="fallbackHeader" style="display:none; text-align:center;">
+            <div style="font-size:12px; font-style:italic;">An ISO 9001 : 2015 Certified Institute</div>
+            <div style="font-size:24px; font-weight:bold; color:#0f2942;">Bharatiya Computer Technology</div>
+            <div style="font-size:14px; font-weight:bold; color:#15803d;">B.C. Tech <span style="font-size:11px; color:#333;">(An IT Literacy And Employment Development Organization)</span></div>
+        </div>
+    </div>
+
+    <div class="report-title">Students Exam Result</div>
+
+    <table class="summary-table">
+        <tr>
+            <th>Course</th>
+            <th>Exam Date</th>
+            <th>Total Marks</th>
+        </tr>
+        <tr>
+            <td>@ViewBag.course_title</td>
+            <td>@ViewBag.Exam_schedule_Date</td>
+            <td>@ViewBag.Exam_Total_Marks</td>
+        </tr>
+    </table>
+
+    <hr class="dashed-divider" />
+
+    <table class="result-table">
+        <thead>
+            <tr>
+                <th style="width:35px;">No.</th>
+                <th>Student Name</th>
+                <th>Enrollment No.</th>
+                <th>Theory Marks</th>
+                <th>Practical Marks</th>
+                <th>Total Marks</th>
+                <th>Percentage</th>
+                <th>Grade</th>
+                <th>Class</th>
+                <th>Result</th>
+            </tr>
+        </thead>
+        <tbody>
+            @if (Model != null && Model.Rows.Count > 0)
+            {
+                int sno = 0;
+                foreach (DataRow row in Model.Rows)
+                {
+                    sno++;
+                    <tr>
+                        <td>@sno</td>
+                        <td style="text-align:left; padding-left:8px;">@row["student_full_name"]</td>
+                        <td>@row["student_String_En_No"]</td>
+                        <td>@row["theory_exam_mark"]</td>
+                        <td>@row["practical_exam_mark"]</td>
+                        <td>@row["Total"]</td>
+                        <td>@row["Percentage"] %</td>
+                        <td>@row["Grade"]</td>
+                        <td>@row["ClassR"]</td>
+                        <td>@row["Result"]</td>
+                    </tr>
+                }
+            }
+            else
+            {
+                <tr>
+                    <td colspan="10" style="padding:14px; color:#666;">No student exam result records found.</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+</body>
+</html>

@@ -18,12 +18,6 @@
         var examIds = Model.Select(m => m.Schedule_Exam_Id).Where(id => id > 0).Distinct().ToList();
         if (examIds.Count > 0)
         {
-            int cookieBranchId = ViewBag.ActiveBranchId != null ? (int)ViewBag.ActiveBranchId : 0;
-            if (cookieBranchId == 0 && Request.Cookies["BranchID"] != null && !string.IsNullOrEmpty(Request.Cookies["BranchID"].Value))
-            {
-                int.TryParse(Request.Cookies["BranchID"].Value, out cookieBranchId);
-            }
-
             string idList = string.Join(",", examIds);
             try
             {
@@ -31,7 +25,7 @@
                 {
                     con.Open();
 
-                    // 1. Fetch Students for all exams on this page (filtered by branch cookie if active)
+                    // 1. Fetch Students for all exams on this page
                     string sqlStudents = @"
                         IF OBJECT_ID('HallTicketMaster', 'U') IS NOT NULL AND OBJECT_ID('StudentMaster', 'U') IS NOT NULL
                         BEGIN
@@ -42,7 +36,6 @@
                                 SELECT 
                                     HT.' + @colExam + N' AS Schedule_Exam_Id,
                                     HT.' + @colStudent + N' AS student_id,
-                                    ISNULL(SD.BranchID, HT.BranchID) AS BranchID,
                                     ISNULL(SD.StudentFullName, '''') AS student_full_name,
                                     ISNULL(SD.Gender, '''') AS student_gender,
                                     CASE 
@@ -53,7 +46,6 @@
                                 FROM HallTicketMaster HT
                                 INNER JOIN StudentMaster SD ON SD.StudentID = HT.' + @colStudent + N'
                                 WHERE HT.' + @colExam + N' IN (" + idList + @")
-                                  AND (" + cookieBranchId + @" = 0 OR ISNULL(SD.BranchID, HT.BranchID) = " + cookieBranchId + @")
                                 ORDER BY student_full_name ASC';
                             EXEC sp_executesql @sql;
                         END";
@@ -65,30 +57,18 @@
                             while (dr.Read())
                             {
                                 string seKey = dr["Schedule_Exam_Id"].ToString();
-                                string bKey = dr["BranchID"] != DBNull.Value ? dr["BranchID"].ToString() : "0";
-                                string compositeKey = seKey + "_" + bKey;
-
-                                var studentObj = new
+                                if (!examStudentsMap.ContainsKey(seKey))
+                                {
+                                    examStudentsMap[seKey] = new List<object>();
+                                }
+                                examStudentsMap[seKey].Add(new
                                 {
                                     student_id = Convert.ToInt32(dr["student_id"]),
                                     student_full_name = dr["student_full_name"].ToString(),
                                     student_gender = dr["student_gender"].ToString(),
                                     student_String_En_No = dr["student_String_En_No"].ToString(),
-                                    student_mobile_no = dr["student_mobile_no"].ToString(),
-                                    branch_id = Convert.ToInt32(dr["BranchID"] != DBNull.Value ? dr["BranchID"] : 0)
-                                };
-
-                                if (!examStudentsMap.ContainsKey(compositeKey))
-                                {
-                                    examStudentsMap[compositeKey] = new List<object>();
-                                }
-                                examStudentsMap[compositeKey].Add(studentObj);
-
-                                if (!examStudentsMap.ContainsKey(seKey))
-                                {
-                                    examStudentsMap[seKey] = new List<object>();
-                                }
-                                examStudentsMap[seKey].Add(studentObj);
+                                    student_mobile_no = dr["student_mobile_no"].ToString()
+                                });
                             }
                         }
                     }
@@ -291,35 +271,6 @@
     #tblHallTicketExam tbody tr:hover {
         background-color: #f8fafc !important;
     }
-
-    .pagination .page-item .page-link {
-        color: #475569;
-        background-color: #ffffff;
-        border: 1px solid #cbd5e1;
-        padding: 6px 12px;
-        font-size: 13px;
-        font-weight: 500;
-        border-radius: 4px;
-        margin: 0 2px;
-        text-decoration: none;
-    }
-    .pagination .page-item .page-link:hover {
-        background-color: #f1f5f9;
-        border-color: #94a3b8;
-        color: #1e293b;
-    }
-    .pagination .page-item.active .page-link {
-        background-color: #2f80ed !important;
-        border-color: #2f80ed !important;
-        color: #ffffff !important;
-    }
-    .pagination .page-item.disabled .page-link {
-        color: #94a3b8 !important;
-        background-color: #f8fafc !important;
-        border-color: #e2e8f0 !important;
-        cursor: not-allowed;
-        pointer-events: none;
-    }
 </style>
 
 <div class="card bg-white rounded-10 border border-white mb-4">
@@ -341,7 +292,8 @@
                 <thead>
                     <tr>
                         <th class="text-center" style="width: 140px;">Operations</th>
-                        <th class="text-center" style="width: 60px;">No.</th>                        
+                        <th class="text-center" style="width: 60px;">No.</th>
+                        <th>Branch</th>
                         <th>Exam Schedule Date</th>
                         <th>Course</th>
                         <th>Practical Exam Time</th>
@@ -379,7 +331,7 @@
 
                                     <!-- 3. View (Green Eye) -->
                                     <a href="javascript:void(0);" 
-                                       onclick="showExamModal(@item.Schedule_Exam_Id, '@escapeJs(item.Course)', '@escapeJs(item.Exam_schedule_Date)', '@escapeJs(item.Branch)', '@escapeJs(item.Practical_Exam_Time)', '@escapeJs(item.Theory_Exam_Time)', '@escapeJs(item.NoOfQuestion)', '@escapeJs(item.ExamTime)', '@escapeJs(item.ExamTotalMarks)', @(item.branch_id ?? 0))" 
+                                       onclick="showExamModal(@item.Schedule_Exam_Id, '@escapeJs(item.Course)', '@escapeJs(item.Exam_schedule_Date)', '@escapeJs(item.Branch)', '@escapeJs(item.Practical_Exam_Time)', '@escapeJs(item.Theory_Exam_Time)', '@escapeJs(item.NoOfQuestion)', '@escapeJs(item.ExamTime)', '@escapeJs(item.ExamTotalMarks)')" 
                                        class="op-action-icon text-success" 
                                        title="View Details">
                                         <i class="fa fa-eye text-success"></i>
@@ -397,7 +349,10 @@
                                 </td>
 
                                 <!-- No. -->
-                                <td class="text-center text-muted fw-semibold">@item.No</td>                      
+                                <td class="text-center text-muted fw-semibold">@rowNum</td>
+
+                                <!-- Branch -->
+                                <td class="fw-medium text-dark">@(string.IsNullOrEmpty(item.Branch) ? "-" : item.Branch)</td>
 
                                 <!-- Exam Schedule Date -->
                                 <td>@(string.IsNullOrEmpty(item.Exam_schedule_Date) ? "-" : item.Exam_schedule_Date)</td>
@@ -411,93 +366,11 @@
                                 <!-- Theory Exam Time -->
                                 <td>@(string.IsNullOrEmpty(item.Theory_Exam_Time) ? "-" : item.Theory_Exam_Time)</td>
                             </tr>
+                            rowNum++;
                         }
                     }
                 </tbody>
             </table>
-        </div>
-
-        @{
-            int curPage = ViewBag.CurrentPage != null ? (int)ViewBag.CurrentPage : 1;
-            int pSize = ViewBag.PageSize != null ? (int)ViewBag.PageSize : 10;
-            int totRecords = ViewBag.TotalRecords != null ? (int)ViewBag.TotalRecords : (Model != null ? Model.Count : 0);
-            int totPages = ViewBag.TotalPages != null ? (int)ViewBag.TotalPages : (int)Math.Ceiling((double)totRecords / pSize);
-            if (totPages < 1) { totPages = 1; }
-
-            int startRec = totRecords > 0 ? ((curPage - 1) * pSize) + 1 : 0;
-            int endRec = totRecords > 0 ? Math.Min(curPage * pSize, totRecords) : 0;
-        }
-
-        <!-- Server-side Pagination & Info Controls -->
-        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3 pt-3 border-top">
-            <div class="d-flex align-items-center gap-2 text-secondary fs-13">
-                @if (totRecords > 0)
-                {
-                    <span>Showing @startRec to @endRec of @totRecords entries</span>
-                }
-                else
-                {
-                    <span>Showing 0 to 0 of 0 entries</span>
-                }
-                <span class="text-muted ms-2">|</span>
-                <span class="text-muted">Per Page:</span>
-                <select class="form-select form-select-sm d-inline-block" style="width: 75px; padding: 2px 8px; font-size: 13px;" onchange="window.location.href='/bctechAdmin/ViewHallTicketExam?page=1&pageSize=' + this.value;">
-                    <option value="10" @(pSize == 10 ? "selected" : "")>10</option>
-                    <option value="25" @(pSize == 25 ? "selected" : "")>25</option>
-                    <option value="50" @(pSize == 50 ? "selected" : "")>50</option>
-                    <option value="100" @(pSize == 100 ? "selected" : "")>100</option>
-                </select>
-            </div>
-            <div>
-                <nav aria-label="Page navigation">
-                    <ul class="pagination pagination-sm mb-0">
-                        <!-- Previous button -->
-                        <li class="page-item @(curPage <= 1 ? "disabled" : "")">
-                            <a class="page-link" href="@(curPage <= 1 ? "javascript:void(0);" : "/bctechAdmin/ViewHallTicketExam?page=" + (curPage - 1) + "&pageSize=" + pSize)">Previous</a>
-                        </li>
-
-                        @{
-                            int window = 2;
-                            int startPage = Math.Max(1, curPage - window);
-                            int endPage = Math.Min(totPages, curPage + window);
-
-                            if (startPage > 1)
-                            {
-                                <li class="page-item @(curPage == 1 ? "active" : "")">
-                                    <a class="page-link" href="/bctechAdmin/ViewHallTicketExam?page=1&pageSize=@pSize">1</a>
-                                </li>
-                                if (startPage > 2)
-                                {
-                                    <li class="page-item disabled"><span class="page-link">...</span></li>
-                                }
-                            }
-
-                            for (int p = startPage; p <= endPage; p++)
-                            {
-                                <li class="page-item @(curPage == p ? "active" : "")">
-                                    <a class="page-link" href="/bctechAdmin/ViewHallTicketExam?page=@p&pageSize=@pSize">@p</a>
-                                </li>
-                            }
-
-                            if (endPage < totPages)
-                            {
-                                if (endPage < totPages - 1)
-                                {
-                                    <li class="page-item disabled"><span class="page-link">...</span></li>
-                                }
-                                <li class="page-item @(curPage == totPages ? "active" : "")">
-                                    <a class="page-link" href="/bctechAdmin/ViewHallTicketExam?page=@totPages&pageSize=@pSize">@totPages</a>
-                                </li>
-                            }
-                        }
-
-                        <!-- Next button -->
-                        <li class="page-item @(curPage >= totPages ? "disabled" : "")">
-                            <a class="page-link" href="@(curPage >= totPages ? "javascript:void(0);" : "/bctechAdmin/ViewHallTicketExam?page=" + (curPage + 1) + "&pageSize=" + pSize)">Next</a>
-                        </li>
-                    </ul>
-                </nav>
-            </div>
         </div>
 
     </div>
@@ -617,12 +490,11 @@
         var allExamMeta = @Html.Raw(metaJson);
 
         $(document).ready(function () {
-            // Initialize DataTable with export buttons (Paging & Info handled server-side)
+            // Initialize DataTable with export buttons
             $('#tblHallTicketExam').DataTable({
                 responsive: true,
-                paging: false,
-                info: false,
-                dom: '<"d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3"<"dt-buttons-box"B><"dt-search-box"f>>rt',
+                pageLength: 25,
+                dom: '<"d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3"<"dt-buttons-box"B><"dt-search-box"f>>rt<"d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3"<"dt-info-box"i><"dt-pagination-box"p>>',
                 buttons: [
                     { extend: 'copy', text: 'Copy', className: 'btn btn-primary btn-sm' },
                     { extend: 'csv', text: 'CSV', className: 'btn btn-primary btn-sm' },
@@ -695,17 +567,13 @@
             });
         });
 
-        var selectedExamId = 0;
-        var selectedBranchId = 0;
-
         // View Exam Modal Detail - Instant Rendering
-        function showExamModal(id, course, date, branch, practical, theory, noOfQuestion, examTime, examTotalMarks, branchId) {
-            myFunction(id, course, date, practical, theory, noOfQuestion, examTime, examTotalMarks, branchId);
+        function showExamModal(id, course, date, branch, practical, theory, noOfQuestion, examTime, examTotalMarks) {
+            myFunction(id, course, date, practical, theory, noOfQuestion, examTime, examTotalMarks);
         }
 
-        function myFunction(examId, course, date, practical, theory, noOfQuestion, examTime, examTotalMarks, branchId) {
+        function myFunction(examId, course, date, practical, theory, noOfQuestion, examTime, examTotalMarks) {
             selectedExamId = examId;
-            selectedBranchId = branchId || 0;
             $('#modal_Schedule_Exam_Id').val(examId);
             $('#btnModalPrint').attr('href', '/bctechAdmin/PrintHallTicket/' + examId);
             $('#modalStudentSearch').val('');
@@ -737,24 +605,13 @@
             $('#Theory_Exam_Time').text(theory || '-');
 
             // Render Students immediately from preloaded data
-            var compositeKey = examId + '_' + selectedBranchId;
-            var preloadedList = null;
-            if (allExamStudents) {
-                if (selectedBranchId > 0 && allExamStudents[compositeKey] && allExamStudents[compositeKey].length > 0) {
-                    preloadedList = allExamStudents[compositeKey];
-                } else if (allExamStudents[examId]) {
-                    preloadedList = allExamStudents[examId];
-                    if (selectedBranchId > 0) {
-                        preloadedList = preloadedList.filter(function (s) { return !s.branch_id || s.branch_id == selectedBranchId; });
-                    }
-                }
-            }
+            var preloadedList = (allExamStudents && allExamStudents[examId]) ? allExamStudents[examId] : null;
 
             if (preloadedList && preloadedList.length > 0) {
                 renderStudentList(preloadedList);
             } else {
                 $('#tblStudentModalBody').html('<tr><td colspan="7" class="text-center py-3 text-muted"><i class="fa fa-spinner fa-spin me-1"></i> Loading students...</td></tr>');
-                loadStudentsViaAjax(examId, selectedBranchId);
+                loadStudentsViaAjax(examId);
             }
 
             var modalEl = document.getElementById('modalExamDetail');
@@ -799,12 +656,11 @@
         }
 
         // Fallback AJAX student loader
-        function loadStudentsViaAjax(examId, branchId) {
-            var bId = branchId || selectedBranchId || 0;
+        function loadStudentsViaAjax(examId) {
             $.ajax({
                 type: "POST",
                 url: "/bctechadmin/GetExamHallTicketStudentDetails",
-                data: { Schedule_Exam_Id: examId, id: examId, branchId: bId },
+                data: { Schedule_Exam_Id: examId, id: examId },
                 dataType: "json",
                 success: function (res) {
                     var list = [];
@@ -814,8 +670,6 @@
                     }
 
                     if (allExamStudents) {
-                        var cKey = examId + '_' + bId;
-                        allExamStudents[cKey] = list;
                         allExamStudents[examId] = list;
                     }
                     renderStudentList(list);

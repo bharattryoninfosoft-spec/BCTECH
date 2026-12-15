@@ -6,6 +6,7 @@
 <input type="hidden" id="hfStudentEnquiryID" value="@ViewBag.StudentEnquiryID" />
 <input type="hidden" id="hfMode" value="@ViewBag.Mode" />
 <input type="hidden" id="hfLoggedInUserID" value="@ViewBag.LoggedInUserID" />
+<input type="hidden" id="hfLoggedInBranchID" value="@ViewBag.LoggedInBranchID" />
 
 <form id="frmStudentEnquiry" autocomplete="off">
 
@@ -355,13 +356,153 @@
             var urlParams = new URLSearchParams(window.location.search);
             var encryptedId = urlParams.get('id') || "";
 
-            // Bind Dropdowns Master Data
+            // Helper to read cookie in JavaScript if ViewBag value is 0
+            function getCookieValue(name) {
+                var match = document.cookie.match(new RegExp('(^| )' + name + '=([^;]+)'));
+                if (match) {
+                    var val = decodeURIComponent(match[2]);
+                    // Handle subkey format like BranchID=4&UserID=10
+                    if (val.indexOf("BranchID=") !== -1) {
+                        var sub = val.match(/BranchID=(\d+)/);
+                        return sub ? parseInt(sub[1]) : 0;
+                    }
+                    return parseInt(val) || 0;
+                }
+                return 0;
+            }
+
+            function getActiveBranchId() {
+                var vbBranch = parseInt($("#hfLoggedInBranchID").val()) || 0;
+                if (vbBranch > 0) return vbBranch;
+
+                return getCookieValue("BranchID")
+                    || getCookieValue("ActiveBranchID")
+                    || getCookieValue("SelectedBranchID")
+                    || getCookieValue("BCTechAdmin")
+                    || 0;
+            }
+
+            function LoadDropdowns(callback) {
+                var activeBranchId = getActiveBranchId();
+                $("#hfLoggedInBranchID").val(activeBranchId);
+
+                $.when(
+                    $.ajax({
+                        type: "POST",
+                        url: "/bctechadmin/GetBranchDropdown",
+                        contentType: "application/json; charset=utf-8",
+                        dataType: "json",
+                        data: JSON.stringify({ branchID: activeBranchId, id: activeBranchId })
+                    }),
+                    $.ajax({
+                        type: "POST",
+                        url: "/bctechadmin/GetEnquirySourceDropdown",
+                        contentType: "application/json; charset=utf-8",
+                        dataType: "json",
+                        data: "{}"
+                    }),
+                    $.ajax({
+                        type: "POST",
+                        url: "/bctechadmin/GetIsStudentCourseDropdown",
+                        contentType: "application/json; charset=utf-8",
+                        dataType: "json",
+                        data: "{}"
+                    }),
+                    $.ajax({
+                        type: "POST",
+                        url: "/bctechadmin/GetLocationDropdown",
+                        contentType: "application/json; charset=utf-8",
+                        dataType: "json",
+                        data: "{}"
+                    })
+                ).done(function (branchesRes, sourcesRes, coursesRes, locationRes) {
+                    BindBranchDropdown(branchesRes);
+                    BindEnquirySourceDropdown(sourcesRes);
+                    SetCourseGlobalData(coursesRes);
+                    BindAreaDropdown(locationRes);
+
+                    if (typeof callback === "function") {
+                        callback();
+                    }
+                }).fail(function (err) {
+                    console.error("AJAX Error:", err);
+                    toastr.error("Error loading dropdown data.");
+                });
+            }
+
             LoadDropdowns(function () {
                 LoadAutoCompleteData();
                 if (encryptedId !== "") {
                     LoadEnquiryDataByID(encryptedId);
                 } else {
-                    AddCourseRow(); // Add empty row for new mode
+                    AddCourseRow();
+                    var activeBranchId = getActiveBranchId();
+                    if (activeBranchId > 0) {
+                        $("#ddlBranch").val(activeBranchId).trigger("change");
+                    }
+                }
+            });
+
+            // 2. On Branch Change -> Auto-generate Enquiry No & Load Branch-wise Staff
+            $("#ddlBranch").on("change", function () {
+                var branchID = parseInt($(this).val()) || 0;
+                var currentID = parseInt($("#hfStudentEnquiryID").val()) || 0;
+
+                // 1. Load Branch-wise Staff
+                LoadUsersByBranch(branchID, function () {
+                    if (currentID === 0) {
+                        var loggedInUser = $("#hfLoggedInUserID").val();
+                        if (loggedInUser) {
+                            $("#ddlTakenBy").val(loggedInUser).trigger("change");
+                        }
+                    }
+                });
+
+                // 2. Refresh Branch-wise Courses (same as StudentAdmission)
+                if (branchID > 0) {
+                    $.ajax({
+                        type: "POST",
+                        url: "/bctechadmin/GetIsStudentCourseDropdown",
+                        contentType: "application/json; charset=utf-8",
+                        dataType: "json",
+                        data: "{}",
+                        success: function (coursesRes) {
+                            SetCourseGlobalData(coursesRes);
+                            // Update existing empty course dropdowns
+                            $(".selectCourse").each(function () {
+                                var selectedVal = $(this).val();
+                                var optHtml = "<option value=''>Select Course</option>";
+                                $.each(globalCourseList, function (i, item) {
+                                    var id = item.ID || item.CourseID;
+                                    var name = item.Name || item.CourseTitle || item.CourseName;
+                                    var fee = parseFloat(item.Fee || item.CourseFee || 0);
+                                    optHtml += "<option value='" + id + "' data-fee='" + fee + "'>" + name + "</option>";
+                                });
+                                $(this).html(optHtml);
+                                if (selectedVal) {
+                                    $(this).val(selectedVal);
+                                }
+                            });
+                        }
+                    });
+                }
+
+                // 3. Auto-generate Enquiry No for new record
+                if (branchID > 0 && currentID === 0) {
+                    $.ajax({
+                        type: "POST",
+                        url: "/bctechadmin/GetNextEnquiryNo",
+                        data: JSON.stringify({ branchID: branchID }),
+                        contentType: "application/json; charset=utf-8",
+                        dataType: "json",
+                        success: function (res) {
+                            if (res && res.EnquiryNo) {
+                                $("#txtEnquiryNo").val(res.EnquiryNo);
+                            }
+                        }
+                    });
+                } else if (branchID === 0 && currentID === 0) {
+                    $("#txtEnquiryNo").val("");
                 }
             });
 
@@ -480,28 +621,6 @@
                 row.find(".finalfee").val((finalFee < 0 ? 0 : finalFee).toFixed(2));
             });
 
-            // On Branch Change -> Auto-generate Enquiry No
-            $("#ddlBranch").on("change", function () {
-                var branchID = parseInt($(this).val()) || 0;
-                var currentID = parseInt($("#hfStudentEnquiryID").val()) || 0;
-                if (branchID > 0 && currentID === 0) {
-                    $.ajax({
-                        type: "POST",
-                        url: "/bctechadmin/GetNextEnquiryNo",
-                        data: JSON.stringify({ branchID: branchID }),
-                        contentType: "application/json; charset=utf-8",
-                        dataType: "json",
-                        success: function (res) {
-                            if (res && res.EnquiryNo) {
-                                $("#txtEnquiryNo").val(res.EnquiryNo);
-                            }
-                        }
-                    });
-                } else if (branchID === 0 && currentID === 0) {
-                    $("#txtEnquiryNo").val("");
-                }
-            });
-
             // Dynamic Fee Calculations
             $(document).on("keyup change", ".discount-percent", function () {
                 CalculateRowFeeFromPercent($(this).closest("tr"));
@@ -611,28 +730,26 @@
         function SetCourseGlobalData(data) {
             globalCourseList = ParseResponseData(data);
         }
-
-        function LoadDropdowns(callback) {
-            $.when(
-                $.ajax({ type: "POST", url: "/bctechadmin/GetBranchDropdown", contentType: "application/json; charset=utf-8", dataType: "json", data: "{}" }),
-                $.ajax({ type: "POST", url: "/bctechadmin/GetUserDropdown", contentType: "application/json; charset=utf-8", dataType: "json", data: "{}" }),
-                $.ajax({ type: "POST", url: "/bctechadmin/GetEnquirySourceDropdown", contentType: "application/json; charset=utf-8", dataType: "json", data: "{}" }),
-                $.ajax({ type: "POST", url: "/bctechadmin/GetCourseDropdown", contentType: "application/json; charset=utf-8", dataType: "json", data: "{}" }),
-                $.ajax({ type: "POST", url: "/bctechadmin/GetLocationDropdown", contentType: "application/json; charset=utf-8", dataType: "json", data: "{}" })
-            ).done(function (branchesRes, usersRes, sourcesRes, coursesRes, locationRes) {
-
-                BindBranchDropdown(branchesRes);
-                BindUserDropdowns(usersRes);
-                BindEnquirySourceDropdown(sourcesRes);
-                SetCourseGlobalData(coursesRes);
-                BindAreaDropdown(locationRes);
-
+        function LoadUsersByBranch(branchID, callback) {
+            if (!branchID || branchID <= 0) {
+                BindUserDropdowns([]);
                 if (typeof callback === "function") {
                     callback();
                 }
-            }).fail(function (err) {
-                console.error("AJAX Error:", err);
-                toastr.error("Error loading dropdown data.");
+                return;
+            }
+            $.ajax({
+                type: "POST",
+                url: "/bctechadmin/GetUserDropdownByBranch",
+                data: JSON.stringify({ branchID: branchID }),
+                contentType: "application/json; charset=utf-8",
+                dataType: "json",
+                success: function (usersRes) {
+                    BindUserDropdowns(usersRes);
+                    if (typeof callback === "function") {
+                        callback();
+                    }
+                }
             });
         }
 
@@ -642,10 +759,10 @@
             var isViewMode = $("#hfMode").val() === "V";
             var html = "";
 
-            html += "<tr id='trCourse_" + CourseRow + "'>";
-            html += "<td class='text-center row-index'>" + ($("#tblCourse tbody tr").length + 1) + "</td>";
+            html += "<tr id='trCourse_" + CourseRow + "' class='main-course-row'>";
+            html += "<td class='text-center row-index'>" + ($("#tblCourse > tbody > tr.main-course-row").length + 1) + "</td>";
             html += "<td>";
-            html += "<select id='ddlCourse_" + CourseRow + "' class='form-select selectCourse select2'>";
+            html += "<select id='ddlCourse_" + CourseRow + "' class='form-select selectCourse select2' onchange='courseSelectedID(this)'>";
             html += "<option value=''>Select Course</option>";
 
             $.each(globalCourseList, function (i, item) {
@@ -656,6 +773,25 @@
             });
 
             html += "</select>";
+
+            html += "<div id='divMasterCourse_" + CourseRow + "' class='mt-2 p-2 border rounded bg-light shadow-sm' style='display:none;'>";
+            html += "  <div class='d-flex justify-content-between align-items-center mb-1 px-1'>";
+            html += "    <span class='badge bg-warning text-dark fs-11'><i class='ri-stack-line me-1'></i>Master Course Modules</span>";
+            html += "    <span class='badge bg-secondary fs-11' id='spnSubCourseCount_" + CourseRow + "'>0 Modules</span>";
+            html += "  </div>";
+            html += "  <div class='table-responsive' style='max-height: 220px; overflow-y: auto;'>";
+            html += "    <table class='table table-sm table-bordered table-hover align-middle mb-0 bg-white' id='tblMasterCourse_" + CourseRow + "' style='font-size: smaller;'>";
+            html += "      <thead class='table-light sticky-top' style='z-index: 1;'>";
+            html += "        <tr>";
+            html += "          <th style='width: 35px;' class='text-center'>#</th>";
+            html += "          <th>Course Title</th>";
+            html += "          <th style='width: 80px;'>Course <br /> Fee</th>";
+            html += "        </tr>";
+            html += "      </thead>";
+            html += "      <tbody></tbody>";
+            html += "    </table>";
+            html += "  </div>";
+            html += "</div>";
             html += "</td>";
 
             html += "<td><input type='tel' step='0.01' class='form-control text-end fee' id='txtFee_" + CourseRow + "' value='' onkeypress='return validateFloatKeyPress(this,event);' /></td>";
@@ -674,16 +810,19 @@
 
             html += "</tr>";
 
-            $("#tblCourse tbody").append(html);
+            $("#tblCourse > tbody").append(html);
 
-            $("#ddlCourse_" + CourseRow).select2({
+            var $courseDdl = $("#ddlCourse_" + CourseRow);
+            $courseDdl.select2({
                 width: '100%',
-                placeholder: 'Select Course'
+                placeholder: 'Select Course',
+                allowClear: true
             });
 
             if (courseData) {
                 var selectedCourseID = courseData.CourseID || courseData.ID;
-                $("#ddlCourse_" + CourseRow).val(selectedCourseID).trigger("change");
+                $courseDdl.val(selectedCourseID).trigger("change.select2");
+                courseSelectedID($courseDdl);
 
                 var courseFee = parseFloat(courseData.CourseFee || 0);
                 var discountAmount = parseFloat(courseData.Discount || 0);
@@ -702,6 +841,78 @@
             }
 
             ReindexCourseTable();
+        }
+
+        function courseSelectedID(element) {
+            if (!element) return;
+
+            var $select = $(element);
+            var courseId = "";
+
+            if (typeof element === "object") {
+                courseId = $select.val() || (element.value !== undefined ? element.value : "");
+            } else {
+                courseId = element;
+            }
+
+            var selectId = $select.attr("id") || "";
+            var rowNum = selectId.replace("ddlCourse_", "");
+            if (!rowNum || isNaN(rowNum)) {
+                var $tr = $select.closest("tr");
+                var $div = $tr.find("[id^='divMasterCourse_']");
+                if ($div.length) {
+                    rowNum = $div.attr("id").replace("divMasterCourse_", "");
+                }
+            }
+
+            if (!rowNum) return;
+
+            var $divMaster = $("#divMasterCourse_" + rowNum);
+            var $tblBody = $("#tblMasterCourse_" + rowNum + " tbody");
+            var $countBadge = $("#spnSubCourseCount_" + rowNum);
+
+            if (!courseId || courseId === "0" || courseId === "") {
+                $divMaster.slideUp(150);
+                $tblBody.empty();
+                return;
+            }
+
+            $.ajax({
+                type: "GET",
+                url: "/bctechadmin/GetMasterCourseStudentList",
+                data: { CourseID: parseInt(courseId) || 0, StudentID: "" },
+                dataType: "json",
+                success: function (res) {
+                    var list = (res && res.Data) ? res.Data : [];
+                    $tblBody.empty();
+
+                    if (list && list.length > 0) {
+                        $divMaster.show();
+
+                        var html = "";
+                        var srNo = 1;
+                        $.each(list, function (i, item) {
+                            html += "<tr class='table-primary table-selected'>";
+                            html += "  <td class='text-center' style='width: 35px;'>" + (srNo + i) + "</td>";
+                            html += "  <td><label class='form-check-label fw-medium mb-0 fs-12' style='cursor: pointer;'>" + item.CourseTitle + "</label></td>";
+                            html += "  <td style='width: 130px;'><label class='form-check-label fw-medium mb-0 fs-12' style='cursor: pointer;'> <i class='fa fa-inr'></i> " + item.CourseFee + "</label></td>";
+                            html += "</tr>";
+                        });
+
+                        $tblBody.html(html);
+                        if ($countBadge.length) {
+                            $countBadge.text(list.length + " Modules");
+                        }
+                        $divMaster.slideDown(200);
+                    } else {
+                        $divMaster.slideUp(150);
+                    }
+                },
+                error: function (xhr, status, error) {
+                    console.error("GetMasterCourseStudentList Error:", error);
+                    $divMaster.slideUp(150);
+                }
+            });
         }
 
         function CalculateRowFeeFromPercent(row) {
@@ -739,7 +950,7 @@
         }
 
         function RemoveCourseRow(rowId) {
-            if ($("#tblCourse tbody tr").length <= 1) {
+            if ($("#tblCourse > tbody > tr.main-course-row").length <= 1) {
                 toastr.warning("At least one course line item is required.");
                 return;
             }
@@ -748,7 +959,7 @@
         }
 
         function ReindexCourseTable() {
-            $("#tblCourse tbody tr").each(function (index, elem) {
+            $("#tblCourse > tbody > tr.main-course-row").each(function (index, elem) {
                 $(elem).find(".row-index").text(index + 1);
             });
         }
@@ -784,7 +995,7 @@
             var courseList = [];
             var courseValid = true;
 
-            $("#tblCourse tbody tr").each(function () {
+            $("#tblCourse > tbody > tr.main-course-row").each(function () {
                 var courseID = parseInt($(this).find(".selectCourse").val()) || 0;
                 var fee = parseFloat($(this).find(".fee").val()) || 0;
                 var discount = parseFloat($(this).find(".discount").val()) || 0;
@@ -929,8 +1140,35 @@
                         $("#hfStudentEnquiryID").val(d.StudentEnquiryID);
                         $("#txtEnquiryNo").val(d.EnquiryNo);
                         if (d.EnquiryDate) $("#txtEnquiryDate").val(d.EnquiryDate.split('T')[0]);
-                        $("#ddlBranch").val(d.BranchID).trigger("change");
-                        $("#ddlTakenBy").val(d.EnquiryTakenByUserID).trigger("change");
+
+                        // Set Branch value first without triggering duplicate EnquiryNo AJAX
+                        $("#ddlBranch").val(d.BranchID).trigger("change.select2");
+
+                        // Load Branch-wise Staff first, then select TakenBy & FollowUpBy
+                        LoadUsersByBranch(d.BranchID, function () {
+                            $("#ddlTakenBy").val(d.EnquiryTakenByUserID).trigger("change");
+
+                            if (d.FollowUpObj) {
+                                followUpDetailsObj = d.FollowUpObj;
+                                if (d.FollowUpObj.FollowUpDate) $("#txtFollowUpDate").val(d.FollowUpObj.FollowUpDate);
+                                if (d.FollowUpObj.NextFollowUpDate) $("#txtNextFollowUpDate").val(d.FollowUpObj.NextFollowUpDate);
+                                $("#ddlFollowUpType").val(d.FollowUpObj.FollowUpType).trigger("change");
+                                $("#ddlFollowUpBy").val(d.FollowUpObj.FollowUpByUserID).trigger("change");
+                                $("#txtDiscussion").val(d.FollowUpObj.Discussion);
+                                $("#txtNextAction").val(d.FollowUpObj.NextActionRemark);
+                            }
+
+                            // Apply View Mode Disabling after async dropdowns finish binding
+                            if ($("#hfMode").val() === "V") {
+                                $("#frmStudentEnquiry").find("input, select, textarea, button").prop("disabled", true);
+                                $(".select2").prop("disabled", true).trigger("change");
+                                $("#btnAddCourse").hide();
+                                $("#btnSave").hide();
+                                $("#btnSaveAndForward").hide();
+                                $(".action-col").hide();
+                            }
+                        });
+
                         $("#txtStudentName").val(d.StudentName);
                         $("#txtMobileNo").val(d.StudentMobileNo);
                         $("#txtWhatsappNo").val(d.WhatsAppNo);
@@ -954,7 +1192,7 @@
                         // Bind Area Dropdown Text Match
                         if (d.AreaLocation) {
                             $("#ddlArea option").filter(function () {
-                                return $(this).text() === d.AreaLocation;
+                                return $(this).text().trim() === d.AreaLocation.trim();
                             }).prop('selected', true).trigger("change");
                         }
 
@@ -967,17 +1205,6 @@
                         $("#txtRemarks").val(d.Remarks);
                         $("#chkFollowUpRequired").prop("checked", d.IsFollowUpRequired);
 
-                        // Bind Follow Up Object if present
-                        if (d.FollowUpObj) {
-                            followUpDetailsObj = d.FollowUpObj;
-                            if (d.FollowUpObj.FollowUpDate) $("#txtFollowUpDate").val(d.FollowUpObj.FollowUpDate);
-                            if (d.FollowUpObj.NextFollowUpDate) $("#txtNextFollowUpDate").val(d.FollowUpObj.NextFollowUpDate);
-                            $("#ddlFollowUpType").val(d.FollowUpObj.FollowUpType).trigger("change");
-                            $("#ddlFollowUpBy").val(d.FollowUpObj.FollowUpByUserID).trigger("change");
-                            $("#txtDiscussion").val(d.FollowUpObj.Discussion);
-                            $("#txtNextAction").val(d.FollowUpObj.NextActionRemark);
-                        }
-
                         // Bind Dynamic Course Grid
                         $("#tblCourse tbody").empty();
                         if (d.CourseList && d.CourseList.length > 0) {
@@ -988,7 +1215,7 @@
                             AddCourseRow();
                         }
 
-                        // View Mode Disabling Logic
+                        // Immediate View Mode Disabling for main form fields
                         if ($("#hfMode").val() === "V") {
                             $("#frmStudentEnquiry").find("input, select, textarea, button").prop("disabled", true);
                             $(".select2").prop("disabled", true).trigger("change");
@@ -1006,7 +1233,7 @@
         }
 
 
-         
+
         function validateFloatKeyPress(el, evt) {
             var charCode = (evt.which) ? evt.which : event.keyCode;
             var number = el.value.split('.');

@@ -1,19 +1,16 @@
-@{
-    bool isViewMode = ((ViewBag.Mode ?? "").ToString().ToLower() == "view");
-    ViewBag.Title = (isViewMode ? "Schedule Exam View" : (ViewBag.ScheduleExamId > 0 ? "Schedule Exam Edit" : "Schedule Exam Add"));
-    ViewData["PageTitle"] = ViewBag.Title;
-    ViewData["ParentMenu"] = "Student Exam";
-    Layout = "~/Views/bctechadmin/LayoutAdmin.cshtml";
-}
+@{ bool isViewMode = ((ViewBag.Mode ?? "").ToString().ToLower() == "view");
+                ViewBag.Title = (isViewMode ? "Schedule Exam View" : (ViewBag.ScheduleExamId > 0 ? "Schedule Exam Edit" : "Schedule Exam Add"));
+                ViewData["PageTitle"] = ViewBag.Title;
+                ViewData["ParentMenu"] = "Student Exam";
+                Layout = "~/Views/bctechadmin/LayoutAdmin.cshtml"; }
 
 @if (isViewMode)
 {
-    <style>
-        #btnSaveSchedule {
-            display: none !important;
-        }
-    </style>
-}
+<style>
+    #btnSaveSchedule {
+        display: none !important;
+    }
+</style>}
 
 <div class="card bg-white rounded-10 border border-white mb-4">
     <div class="card-header bg-primary text-white py-3 px-4 rounded-top-10">
@@ -34,7 +31,7 @@
                         <option value="">Select Course Title</option>
                     </select>
                 </div>
-                <div class="col-lg-3 col-md-5 col-sm-12">
+                <!--<div class="col-lg-3 col-md-5 col-sm-12">
                     <label class="form-label fs-13 text-secondary mb-1">Exam Type</label>
                     <select class="form-select" id="ddlExamType">
                         <option value="">Select Exam Type</option>
@@ -43,7 +40,7 @@
                         <option value="Unit Theory Exam">Unit Theory Exam</option>
                         <option value="Uni Practical Exam">Uni Practical Exam</option>
                     </select>
-                </div>
+                </div>-->
             </div>
 
             <!-- Row 2: Exam Schedule Date, No Of Question, Exam Minutes, Exam Total Marks -->
@@ -78,7 +75,7 @@
                 </div>
                 <div class="col-lg-3 col-md-6 col-sm-12" hidden>
                     <label class="form-label fs-13 text-secondary mb-1">Exam Secure Code <span class="text-danger">*</span></label>
-                    <input type="text" class="form-control" id ="txtSecureCode" value="0" placeholder="Exam Secure Code" required />
+                    <input type="text" class="form-control" id="txtSecureCode" value="0" placeholder="Exam Secure Code" required />
                 </div>
             </div>
 
@@ -86,10 +83,9 @@
             <div class="d-flex align-items-center gap-2 pt-2">
                 @if (!isViewMode)
                 {
-                    <button type="button" class="btn btn-success text-white px-4 d-inline-flex align-items-center gap-2" id="btnSaveSchedule" onclick="saveScheduleExam()">
-                        <i class="ri-eye-line fs-16"></i> Save &amp; View
-                    </button>
-                }
+    <button type="button" class="btn btn-success text-white px-4 d-inline-flex align-items-center gap-2" id="btnSaveSchedule" onclick="saveScheduleExam()">
+        <i class="ri-eye-line fs-16"></i> Save &amp; View
+    </button>}
                 <a href="/bctechadmin/ScheduleExam" class="btn btn-danger text-white px-4 d-inline-flex align-items-center gap-2 text-decoration-none">
                     <i class="ri-arrow-left-line fs-16"></i> Back
                 </a>
@@ -163,7 +159,7 @@
                         $("#txtPracticalExamTime").val(d.PracticalExamTime);
                         $("#txtTheoryExamTime").val(d.TheoryExamTime);
                         $("#txtSecureCode").val(d.SecureCode);
-                        $("#ddlExamType").val(d.ExamType || "");
+                        //$("#ddlExamType").val(d.ExamType || "");
 
                         if (isViewMode) {
                             $("#cardHeaderTitle").html('<i class="ri-eye-line me-2"></i> Schedule Exam View');
@@ -191,7 +187,7 @@
             var practicalTime = $("#txtPracticalExamTime").val();
             var theoryTime = $("#txtTheoryExamTime").val();
             var secureCode = $("#txtSecureCode").val(0);
-            var examType = $("#ddlExamType").val() || "";
+            //var examType = $("#ddlExamType").val() || "";
 
             if (!courseId) {
                 toastr.warning("Please select a Course.");
@@ -217,7 +213,7 @@
                 toastr.warning("Exam Total Marks allows only 2 digits (1 to 99).");
                 $("#txtExamTotalMarks").focus();
                 return;
-            }        
+            }
 
             var postData = {
                 ScheduleExamId: examId,
@@ -228,8 +224,8 @@
                 ExamTotalMarks: totalMarks,
                 PracticalExamTime: practicalTime,
                 TheoryExamTime: theoryTime,
-                SecureCode: secureCode,
-                ExamType: examType
+                SecureCode: secureCode
+                //ExamType: examType
             };
 
             $("#btnSaveSchedule").prop("disabled", true).html('<span class="spinner-border spinner-border-sm me-1" role="status"></span> Saving...');

@@ -1,10 +1,8 @@
-@model BCTECHERP.Models.HallTicket
-@{
-    ViewBag.Title = "Re Exam Generate Hall Ticket";
-    Layout = "~/Views/bctechadmin/LayoutAdmin.cshtml";
-    ViewData["ParentMenu"] = "Student Exam";
-    ViewData["PageTitle"] = "Re Exam Generate Hall Ticket";
-}
+﻿@model BCTECHERP.Models.HallTicket
+@{ ViewBag.Title = "Re Exam Generate Hall Ticket";
+                Layout = "~/Views/bctechadmin/LayoutAdmin.cshtml";
+                ViewData["ParentMenu"] = "Student Exam";
+                ViewData["PageTitle"] = "Re Exam Generate Hall Ticket"; }
 
 <style>
     .card-custom-header {
@@ -23,10 +21,11 @@
         color: #ffffff !important;
         transition: all 0.2s ease-in-out;
     }
-    .btn-purple:hover {
-        background-color: #59359a !important;
-        box-shadow: 0 4px 8px rgba(111, 66, 193, 0.3);
-    }
+
+        .btn-purple:hover {
+            background-color: #59359a !important;
+            box-shadow: 0 4px 8px rgba(111, 66, 193, 0.3);
+        }
 
     .btn-save-view {
         background-color: #00c292 !important;
@@ -34,10 +33,11 @@
         color: #ffffff !important;
         transition: all 0.2s ease-in-out;
     }
-    .btn-save-view:hover {
-        background-color: #00a87e !important;
-        box-shadow: 0 4px 8px rgba(0, 194, 146, 0.3);
-    }
+
+        .btn-save-view:hover {
+            background-color: #00a87e !important;
+            box-shadow: 0 4px 8px rgba(0, 194, 146, 0.3);
+        }
 
     .btn-back-coral {
         background-color: #fb9678 !important;
@@ -45,42 +45,44 @@
         color: #ffffff !important;
         transition: all 0.2s ease-in-out;
     }
-    .btn-back-coral:hover {
-        background-color: #e58265 !important;
-        box-shadow: 0 4px 8px rgba(251, 150, 120, 0.3);
-    }
+
+        .btn-back-coral:hover {
+            background-color: #e58265 !important;
+            box-shadow: 0 4px 8px rgba(251, 150, 120, 0.3);
+        }
 
     #tblStudentsRecords {
         table-layout: auto !important;
         width: 100% !important;
     }
 
-    #tblStudentsRecords th {
-        font-size: 13px;
-        font-weight: 600;
-        color: #475569;
-        background-color: #f8fafc;
-        border-bottom: 2px solid #e2e8f0;
-        padding: 10px 12px;
-        white-space: nowrap !important;
-        overflow: visible !important;
-        text-overflow: unset !important;
-    }
-    #tblStudentsRecords td {
-        font-size: 13px;
-        color: #334155;
-        padding: 10px 12px;
-        vertical-align: middle;
-        white-space: nowrap !important;
-        overflow: visible !important;
-        text-overflow: unset !important;
-    }
+        #tblStudentsRecords th {
+            font-size: 13px;
+            font-weight: 600;
+            color: #475569;
+            background-color: #f8fafc;
+            border-bottom: 2px solid #e2e8f0;
+            padding: 10px 12px;
+            white-space: nowrap !important;
+            overflow: visible !important;
+            text-overflow: unset !important;
+        }
 
-    #tblStudentsRecords th:nth-child(2),
-    #tblStudentsRecords td:nth-child(2) {
-        min-width: 240px !important;
-        white-space: nowrap !important;
-    }
+        #tblStudentsRecords td {
+            font-size: 13px;
+            color: #334155;
+            padding: 10px 12px;
+            vertical-align: middle;
+            white-space: nowrap !important;
+            overflow: visible !important;
+            text-overflow: unset !important;
+        }
+
+            #tblStudentsRecords th:nth-child(2),
+            #tblStudentsRecords td:nth-child(2) {
+                min-width: 240px !important;
+                white-space: nowrap !important;
+            }
 
     body[data-theme="dark"] #tblStudentsRecords th {
         background-color: #1e293b !important;
@@ -124,14 +126,12 @@
                                 <label class="form-label text-secondary fs-13 fw-semibold">Select Schedule Exam</label>
                                 @if (ViewBag.DropDownValue != null)
                                 {
-                                    @Html.DropDownList("Schedule_Exam_Id", (SelectList)ViewBag.DropDownValue, new { @class = "form-select", @id = "Schedule_Exam_Id", onchange = "OnCourseSelected(this.value)" })
-                                }
+                    @Html.DropDownList("Schedule_Exam_Id", (SelectList)ViewBag.DropDownValue, new { @class = "form-select", @id = "Schedule_Exam_Id", onchange = "OnCourseSelected(this.value)" }) }
                                 else
                                 {
-                                    <select class="form-select" id="Schedule_Exam_Id" name="Schedule_Exam_Id" onchange="OnCourseSelected(this.value)">
-                                        <option value="0">Select Schedule Exam</option>
-                                    </select>
-                                }
+                    <select class="form-select" id="Schedule_Exam_Id" name="Schedule_Exam_Id" onchange="OnCourseSelected(this.value)">
+                        <option value="0">Select Schedule Exam</option>
+                    </select>}
                             </div>
 
                             <!-- Previous Exam Date Dropdown -->

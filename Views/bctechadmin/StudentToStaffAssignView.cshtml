@@ -1,0 +1,1017 @@
+﻿@{
+    ViewBag.Title = "StudentToStaffAssignView";
+    Layout = "~/Views/bctechadmin/LayoutAdmin.cshtml";
+}
+
+<style>
+    /* Student Lookup Input Group UI/UX Alignment */
+    .student-lookup-group {
+        display: flex;
+        align-items: stretch;
+        width: 390px;
+        max-width: 100%;
+    }
+
+        .student-lookup-group .form-control {
+            height: 46px;
+            border-top-right-radius: 0 !important;
+            border-bottom-right-radius: 0 !important;
+            border-right: 0;
+            font-size: 14px;
+            padding-left: 14px;
+            padding-right: 12px;
+        }
+
+            .student-lookup-group .form-control:focus {
+                box-shadow: none;
+                border-color: var(--bs-primary);
+            }
+
+        .student-lookup-group .btn-find-student {
+            height: 46px;
+            border-top-left-radius: 0 !important;
+            border-bottom-left-radius: 0 !important;
+            padding: 0 18px;
+            font-size: 14px;
+            font-weight: 500;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            white-space: nowrap;
+        }
+
+    .btn-assign-top {
+        height: 46px;
+        display: inline-flex;
+        align-items: center;
+        padding: 0 18px;
+    }
+    .dataTables_length {
+        display: none;
+    }
+
+    .btn-course-pill {
+        border: 1px solid rgba(var(--bs-primary-rgb), 0.25);
+        background-color: rgba(var(--bs-primary-rgb), 0.08);
+        color: var(--bs-primary);
+        transition: all 0.2s ease;
+    }
+
+        .btn-course-pill:hover {
+            background-color: var(--bs-primary);
+            color: #fff;
+        }
+
+    /* High-contrast visible checkboxes inside modal */
+    #studentListModal .form-check-input {
+        width: 18px;
+        height: 18px;
+        border: 2px solid #94a3b8;
+        background-color: #fff;
+        cursor: pointer;
+        margin-top: 0;
+        vertical-align: middle;
+    }
+
+        #studentListModal .form-check-input:hover {
+            border-color: var(--bs-primary);
+        }
+
+        #studentListModal .form-check-input:checked {
+            background-color: var(--bs-primary);
+            border-color: var(--bs-primary);
+        }
+
+    /* Clean single-row footer controls */
+    #studentListModal .modal-footer-controls {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        width: 100%;
+    }
+
+    #studentListModal .staff-action-group {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex: 1;
+        min-width: 0;
+    }
+
+    #studentListModal #ddlTargetStaff {
+        max-width: 240px;
+        height: 38px;
+        font-size: 14px;
+    }
+    /* High-contrast visible checkboxes inside both modals */
+    #studentListModal .form-check-input,
+    #studentLookupModal .form-check-input {
+        width: 18px;
+        height: 18px;
+        border: 2px solid #94a3b8;
+        background-color: #fff;
+        cursor: pointer;
+        margin-top: 0;
+        vertical-align: middle;
+    }
+
+        #studentListModal .form-check-input:hover,
+        #studentLookupModal .form-check-input:hover {
+            border-color: var(--bs-primary);
+        }
+
+        #studentListModal .form-check-input:checked,
+        #studentLookupModal .form-check-input:checked {
+            background-color: var(--bs-primary);
+            border-color: var(--bs-primary);
+        }
+
+    /* Clean single-row footer controls */
+    .modal-footer-controls {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        width: 100%;
+    }
+
+    .staff-action-group {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex: 1;
+        min-width: 0;
+    }
+
+    #ddlTargetStaff,
+    #ddlLookupTargetStaff {
+        max-width: 240px;
+        height: 38px;
+        font-size: 14px;
+    }
+</style>
+<div class="card bg-white rounded-10 border border-white p-20 mb-4">
+    <div class="d-flex flex-wrap gap-3 justify-content-between align-items-center">
+        <div class="d-flex flex-wrap gap-3 align-items-center">
+            <a href="/bctechadmin/AssignStudentToStaff" class="btn btn-primary text-white text-nowrap btn-assign-top">
+                <i class="ri-add-line me-1"></i> Assign Student To Staff
+            </a>
+
+            <!-- Properly Aligned Student Lookup Input + Button -->
+            <div class="student-lookup-group">
+                <input type="text" id="txtStudentLookup" class="form-control"
+                       placeholder="Enrollment No">
+                <button type="button" class="btn btn-outline-primary btn-find-student" id="btnSearchStudentCourse">
+                    <i class="ri-search-line"></i> Find Student
+                </button>
+            </div>
+        </div>
+
+        <form class="table-src-form position-relative m-0" onsubmit="return false;">
+            <input type="text" id="txtSearch" class="form-control" placeholder="Search Staff ">
+            <div class="src-btn position-absolute top-50 start-0 translate-middle-y bg-transparent p-0 border-0">
+                <span class="material-symbols-outlined">search</span>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="row g-4 mb-4" id="userList"></div>
+
+<div class="col-lg-12">
+    <div class="d-flex justify-content-center justify-content-sm-between align-items-center text-center flex-wrap gap-2 showing-wrap mb-4">
+        <span class="fs-15" id="lblShowing"></span>
+        <nav class="custom-pagination" aria-label="Page navigation example">
+            <ul class="pagination mb-0 justify-content-center" id="customPagination"></ul>
+        </nav>
+    </div>
+</div>
+
+<!-- Assigned Students Modal -->
+<div class="modal fade" id="studentListModal" tabindex="-1" aria-labelledby="studentListModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content rounded-10 border-0 shadow">
+
+            <!-- Header -->
+            <div class="modal-header border-bottom d-flex justify-content-between align-items-start py-3 px-4">
+                <div>
+                    <h5 class="modal-title fw-semibold text-dark mb-1" id="studentListModalLabel">Assigned Students</h5>
+                    <small class="text-secondary d-block" id="modalSubTitle"></small>
+                </div>
+                <button type="button" class="btn-close mt-1" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+
+            <!-- Body -->
+            <div class="modal-body px-4 py-3">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th class="text-center" style="width: 45px;">
+                                    <input type="checkbox" class="form-check-input" id="chkSelectAllStudents" title="Select All">
+                                </th>
+                                <th style="width: 50px;">#</th>
+                                <th class="text-nowrap">Enrollment No</th>
+                                <th style="min-width: 260px;">Student</th>
+                                <th class="text-nowrap">Mobile No</th>
+                                <th class="text-nowrap">Gender</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tblAssignedStudents">
+                            <tr>
+                                <td colspan="6" class="text-center text-secondary py-3">Loading...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Single-Line Footer -->
+            <div class="modal-footer border-top py-3 px-4">
+                <div class="modal-footer-controls flex-wrap">
+                    <div class="staff-action-group flex-wrap">
+                        <select id="ddlTargetStaff" class="form-select form-select-sm">
+                            <option value="">-- Select Staff to Move --</option>
+                        </select>
+                        <button type="button" class="btn btn-sm btn-primary text-white px-3 py-2 text-nowrap" id="btnMoveStudents">
+                            <i class="ri-save-line me-1"></i> Save / Move
+                        </button>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-secondary px-3 py-2 text-nowrap" data-bs-dismiss="modal">
+                        Close
+                    </button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+<!-- Student Course & Staff Lookup Modal -->
+<div class="modal fade" id="studentLookupModal" tabindex="-1" aria-labelledby="studentLookupModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content rounded-10 border-0 shadow">
+            <div class="modal-header border-bottom d-flex justify-content-between align-items-start py-3 px-4">
+                <div>
+                    <h5 class="modal-title fw-semibold text-dark mb-1" id="studentLookupModalLabel">
+                        Student Course & Assigned Staff Details
+                    </h5>
+                    <small class="text-secondary d-block" id="lookupSearchSummary"></small>
+                </div>
+                <button type="button" class="btn-close mt-1" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+
+            <div class="modal-body px-4 py-3" id="studentLookupBody">
+                <div class="text-center text-secondary py-4">Searching...</div>
+            </div>
+
+            <div class="modal-footer border-top py-3 px-4">
+                <div class="modal-footer-controls flex-wrap">
+                    <div class="staff-action-group flex-wrap">
+                        <select id="ddlLookupTargetStaff" class="form-select form-select-sm">
+                            <option value="">-- Select Staff to Move --</option>
+                        </select>
+                        <button type="button" class="btn btn-sm btn-primary text-white px-3 py-2 text-nowrap" id="btnSaveLookupMove">
+                            <i class="ri-save-line me-1"></i> Save / Move
+                        </button>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-secondary px-3 py-2 text-nowrap" data-bs-dismiss="modal">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts{
+    <script>
+        var allRecords = [];
+        var filteredRecords = [];
+        var allStaffList = [];
+        var currentPage = 1;
+        var pageSize = 9;
+
+        var activeModalStaffId = 0;
+        var activeModalCourseId = 0;
+
+        $(document).ready(function () {
+            LoadTransferList();
+            LoadStaffDropdown();
+        });
+
+        function LoadStaffDropdown() {
+            $.ajax({
+                url: '/bctechadmin/GetBranchStaffDropdownList',
+                type: 'GET',
+                success: function (res) {
+                    if (res.Status == 1) {
+                        allStaffList = res.Data || [];
+                    }
+                }
+            });
+        }
+
+        function PopulateTargetStaffDropdown(excludeStaffId) {
+            var $ddl = $("#ddlTargetStaff");
+            $ddl.empty().append('<option value="">-- Select Staff to Move --</option>');
+            $.each(allStaffList, function (i, st) {
+                if (st.UserID != excludeStaffId) {
+                    $ddl.append(`<option value="${st.UserID}">${st.StaffName}</option>`);
+                }
+            });
+        }
+
+        function LoadTransferList() {
+            $.ajax({
+                url: '/bctechadmin/GetStaffStudentTransferList',
+                type: 'GET',
+                success: function (res) {
+                    if (res.Status == 1) {
+                        allRecords = res.Data;
+                        ApplyFilter();
+                    }
+                }
+            });
+        }
+
+        function BindCards() {
+            $("#userList").empty();
+
+            var start = (currentPage - 1) * pageSize;
+            var end = start + pageSize;
+            var pageData = filteredRecords.slice(start, end);
+
+            $.each(pageData, function (i, item) {
+                var courseButtonsHtml = "";
+                if (item.Courses && item.Courses.length > 0) {
+                    $.each(item.Courses, function (j, c) {
+                        var fullTitle = (c.CourseCode ? c.CourseCode + " - " : "") + c.CourseTitle;
+                        courseButtonsHtml += `
+                                                <button type="button"
+                                                        class="btn btn-sm btn-course-pill fw-medium px-2 py-1 viewCourseStudents"
+                                                        data-staffid="${item.StaffUserID}"
+                                                        data-staffname="${item.StaffName}"
+                                                        data-courseid="${c.CourseID}"
+                                                        data-coursetitle="${fullTitle}"
+                                                        title="${fullTitle} (${c.StudentCount} Students)">
+                                                    ${c.CourseCode || c.CourseTitle} (${c.StudentCount})
+                                                </button>`;
+                    });
+                }
+
+                var html = `
+                                        <div class="col-xxl-4 col-lg-4 col-md-6">
+                                            <div class="card bg-white p-20 rounded-10 border border-white shadow-sm h-100 d-flex flex-column">
+
+                                                <div class="d-flex justify-content-between align-items-start mb-3">
+                                                    <div class="d-flex align-items-center">
+                                                        <div class="flex-shrink-0">
+                                                            <img src="${item.ProfilePhoto}"
+                                                                 onerror="this.src='/Content/Admin/assets/images/no-image.png';"
+                                                                 style="width:75px;height:75px;object-fit:cover;"
+                                                                 class="rounded-circle border" alt="">
+                                                        </div>
+
+                                                        <div class="flex-grow-1 ms-3">
+                                                            <h3 class="mb-1 fs-18 text-dark">${item.StaffName}</h3>
+                                                            <span class="badge bg-light text-secondary fw-normal px-2 py-1">Staff</span>
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                <ul class="p-0 mb-3 list-unstyled">
+                                                    <li class="fs-15 mb-2 d-flex justify-content-between">
+                                                        <span class="text-secondary">Total Students :</span>
+                                                        <span class="text-dark fw-semibold">${item.TotalStudent}</span>
+                                                    </li>
+
+                                                    <li class="fs-15 mb-2 d-flex justify-content-between">
+                                                        <span class="text-secondary">Contact Phone :</span>
+                                                        <span class="text-dark">${item.MobileNo || '-'}</span>
+                                                    </li>
+
+                                                    <li class="fs-15 mb-2 d-flex justify-content-between">
+                                                        <span class="text-secondary">Alternate Phone :</span>
+                                                        <span class="text-dark">${item.AlternateMobileNo || '-'}</span>
+                                                    </li>
+
+                                                    <li class="fs-15 mb-0 d-flex justify-content-between">
+                                                        <span class="text-secondary">Gender :</span>
+                                                        <span class="text-dark">${item.Gender || '-'}</span>
+                                                    </li>
+                                                </ul>
+
+                                                <div class="d-flex flex-wrap gap-2 pt-3 border-top mt-auto">
+                                                    ${courseButtonsHtml}
+                                                </div>
+
+                                            </div>
+                                        </div>`;
+
+                $("#userList").append(html);
+            });
+
+            RenderPagination();
+        }
+
+        // Course button click -> Show assigned students with checkboxes
+        $(document).on("click", ".viewCourseStudents", function () {
+            activeModalStaffId = $(this).data("staffid");
+            activeModalCourseId = $(this).data("courseid");
+            var staffName = $(this).data("staffname");
+            var courseTitle = $(this).data("coursetitle");
+
+            $("#chkSelectAllStudents").prop("checked", false);
+            PopulateTargetStaffDropdown(activeModalStaffId);
+
+            $("#studentListModalLabel").text(staffName + " - Assigned Students");
+            $("#modalSubTitle").text("Course: " + courseTitle);
+            $("#tblAssignedStudents").html('<tr><td colspan="6" class="text-center text-secondary py-3">Loading students...</td></tr>');
+
+            var modalEl = document.getElementById('studentListModal');
+            var modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+            modal.show();
+
+            FetchModalStudents();
+        });
+
+        function FetchModalStudents() {
+            $("#chkSelectAllStudents").prop("checked", false);
+            $.ajax({
+                url: '/bctechadmin/GetAssignedStudentsByStaffAndCourse',
+                type: 'GET',
+                data: { StaffUserID: activeModalStaffId, CourseID: activeModalCourseId },
+                success: function (res) {
+                    if (res.Status == 1 && res.Data && res.Data.length > 0) {
+                        var rows = "";
+                        $.each(res.Data, function (idx, stu) {
+                            rows += `
+                        <tr>
+                            <td class="text-center">
+                                <input type="checkbox" class="form-check-input chk-student" value="${stu.StudentID}">
+                            </td>
+                            <td>${idx + 1}</td>
+                            <td class="text-nowrap fw-medium text-primary">${stu.EnrollmentNo || '-'}</td>
+                            <td style="white-space: normal;">
+                                <div class="d-flex align-items-center gap-2">
+                                    <img src="${stu.ProfilePhoto}"
+                                         onerror="this.src='/Content/Admin/assets/images/no-image.png';"
+                                         style="width:40px;height:40px;object-fit:cover;"
+                                         class="rounded-circle border flex-shrink-0" alt="">
+                                    <span class="fw-medium text-dark">${stu.StudentName}</span>
+                                </div>
+                            </td>
+                            <td class="text-nowrap">${stu.MobileNo}</td>
+                            <td class="text-nowrap">${stu.Gender}</td>
+                        </tr>`;
+                        });
+                        $("#tblAssignedStudents").html(rows);
+                    } else {
+                        $("#tblAssignedStudents").html('<tr><td colspan="6" class="text-center text-secondary py-3">No students found.</td></tr>');
+                    }
+                },
+                error: function () {
+                    $("#tblAssignedStudents").html('<tr><td colspan="6" class="text-center text-danger py-3">Failed to load student data.</td></tr>');
+                }
+            });
+        }
+
+        // Select All / Row Checkbox sync
+        $(document).on("change", "#chkSelectAllStudents", function () {
+            $(".chk-student").prop("checked", $(this).is(":checked"));
+        });
+
+        $(document).on("change", ".chk-student", function () {
+            var total = $(".chk-student").length;
+            var checked = $(".chk-student:checked").length;
+            $("#chkSelectAllStudents").prop("checked", total > 0 && total === checked);
+        });
+
+        function GetSelectedStudentIds() {
+            var ids = [];
+            $(".chk-student:checked").each(function () {
+                ids.push(parseInt($(this).val()));
+            });
+            return ids;
+        }
+
+        // Save / Move selected students to new staff
+        $(document).on("click", "#btnMoveStudents", function () {
+            var selectedIds = GetSelectedStudentIds();
+            var toStaffId = parseInt($("#ddlTargetStaff").val() || "0");
+
+            if (selectedIds.length === 0) {
+                Swal.fire({ icon: "warning", title: "Select Students", text: "Please check at least one student to move." });
+                return;
+            }
+            if (toStaffId <= 0) {
+                Swal.fire({ icon: "warning", title: "Select Staff", text: "Please select a staff member from the dropdown." });
+                return;
+            }
+
+            $.ajax({
+                url: '/bctechadmin/TransferStudentsToStaff',
+                type: 'POST',
+                traditional: true,
+                data: {
+                    FromStaffUserID: activeModalStaffId,
+                    ToStaffUserID: toStaffId,
+                    CourseID: activeModalCourseId,
+                    StudentIDs: selectedIds
+                },
+                success: function (res) {
+                    if (res.Status == 1) {
+                        Swal.fire({
+                            icon: "success",
+                            title: "Moved!",
+                            text: res.Message,
+                            timer: 1800,
+                            showConfirmButton: false
+                        });
+                        bootstrap.Modal.getOrCreateInstance(document.getElementById('studentListModal')).hide();
+                        LoadTransferList();
+                    } else {
+                        Swal.fire({ icon: "error", title: "Error", text: res.Message });
+                    }
+                },
+                error: function () {
+                    Swal.fire({ icon: "error", title: "Oops...", text: "Something went wrong while moving students." });
+                }
+            });
+        });
+
+        // Delete selected students from current assignment
+        $(document).on("click", "#btnDeleteSelectedStudents", function () {
+            var selectedIds = GetSelectedStudentIds();
+
+            if (selectedIds.length === 0) {
+                Swal.fire({ icon: "warning", title: "Select Students", text: "Please check at least one student to delete." });
+                return;
+            }
+
+            Swal.fire({
+                title: "Are you sure?",
+                text: `Remove ${selectedIds.length} selected student(s) from this staff?`,
+                icon: "warning",
+                showCancelButton: true,
+                confirmButtonColor: "#d33",
+                cancelButtonColor: "#6c757d",
+                confirmButtonText: "Yes, delete!"
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    $.ajax({
+                        url: '/bctechadmin/RemoveAssignedStudents',
+                        type: 'POST',
+                        traditional: true,
+                        data: {
+                            StaffUserID: activeModalStaffId,
+                            CourseID: activeModalCourseId,
+                            StudentIDs: selectedIds
+                        },
+                        success: function (res) {
+                            if (res.Status == 1) {
+                                Swal.fire({
+                                    icon: "success",
+                                    title: "Deleted!",
+                                    text: res.Message,
+                                    timer: 1800,
+                                    showConfirmButton: false
+                                });
+                                bootstrap.Modal.getOrCreateInstance(document.getElementById('studentListModal')).hide();
+                                LoadTransferList();
+                            } else {
+                                Swal.fire({ icon: "error", title: "Error", text: res.Message });
+                            }
+                        },
+                        error: function () {
+                            Swal.fire({ icon: "error", title: "Oops...", text: "Something went wrong while deleting students." });
+                        }
+                    });
+                }
+            });
+        });
+
+        function RenderPagination() {
+            var totalPages = Math.ceil(filteredRecords.length / pageSize) || 1;
+            var start = filteredRecords.length == 0 ? 0 : ((currentPage - 1) * pageSize) + 1;
+            var end = Math.min(currentPage * pageSize, filteredRecords.length);
+
+            $("#lblShowing").text(
+                "Showing " + start + " to " + end + " of " + filteredRecords.length + " entries"
+            );
+
+            var html = `
+                                    <li class="page-item ${currentPage == 1 ? "disabled" : ""}">
+                                        <button class="page-link icon" id="btnPrev">
+                                            <i class="material-symbols-outlined">west</i>
+                                        </button>
+                                    </li>`;
+
+            for (var i = 1; i <= totalPages; i++) {
+                html += `
+                                        <li class="page-item">
+                                            <button class="page-link ${currentPage == i ? "active" : ""}" data-page="${i}">
+                                                ${i}
+                                            </button>
+                                        </li>`;
+            }
+
+            html += `
+                                    <li class="page-item ${currentPage == totalPages ? "disabled" : ""}">
+                                        <button class="page-link icon" id="btnNext">
+                                            <i class="material-symbols-outlined">east</i>
+                                        </button>
+                                    </li>`;
+
+            $("#customPagination").html(html);
+        }
+
+        $(document).on("click", "#customPagination .page-link[data-page]", function () {
+            currentPage = parseInt($(this).data("page"));
+            BindCards();
+        });
+
+        $(document).on("click", "#btnPrev", function () {
+            if (currentPage > 1) {
+                currentPage--;
+                BindCards();
+            }
+        });
+
+        $(document).on("click", "#btnNext", function () {
+            var totalPages = Math.ceil(filteredRecords.length / pageSize);
+            if (currentPage < totalPages) {
+                currentPage++;
+                BindCards();
+            }
+        });
+
+        function ApplyFilter() {
+            var value = ($("#txtSearch").val() || "").toLowerCase().trim();
+
+            filteredRecords = allRecords.filter(function (x) {
+                var matchesCourse = (x.Courses || []).some(function (c) {
+                    return (c.CourseCode || "").toLowerCase().includes(value) ||
+                        (c.CourseTitle || "").toLowerCase().includes(value);
+                });
+
+                return !value || (
+                    (x.StaffName || "").toLowerCase().includes(value) ||
+                    (x.MobileNo || "").toLowerCase().includes(value) ||
+                    (x.AlternateMobileNo || "").toLowerCase().includes(value) ||
+                    matchesCourse
+                );
+            });
+
+            currentPage = 1;
+            BindCards();
+        }
+
+        $("#txtSearch").on("keyup change", function () {
+            ApplyFilter();
+        });
+        // Trigger search on button click or Enter key
+        $(document).on("click", "#btnSearchStudentCourse", function () {
+            SearchStudentCourses();
+        });
+
+        $("#txtStudentLookup").on("keypress", function (e) {
+            if (e.which === 13) {
+                e.preventDefault();
+                SearchStudentCourses();
+            }
+        });
+
+        function SearchStudentCourses() {
+            var term = ($("#txtStudentLookup").val() || "").trim();
+            if (!term) {
+                Swal.fire({
+                    icon: "warning",
+                    title: "Enter Search Value",
+                    text: "Please enter Student Enrollment No, Full Name, or Mobile No."
+                });
+                return;
+            }
+
+            $("#lookupSearchSummary").text('Search query: "' + term + '"');
+            $("#studentLookupBody").html('<div class="text-center text-secondary py-4">Searching student records...</div>');
+
+            var modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('studentLookupModal'));
+            modal.show();
+
+            $.ajax({
+                url: '/bctechadmin/SearchStudentCoursesAndStaff',
+                type: 'GET',
+                data: { SearchTerm: term },
+                success: function (res) {
+                    if (res.Status == 1 && res.Data && res.Data.length > 0) {
+                        var html = "";
+
+                        $.each(res.Data, function (i, stu) {
+                            var courseRows = "";
+                            if (stu.Courses && stu.Courses.length > 0) {
+                                $.each(stu.Courses, function (j, c) {
+                                    var courseLabel = (c.CourseCode ? c.CourseCode + " - " : "") + c.CourseTitle;
+                                    courseRows += `
+                                    <tr>
+                                        <td>${j + 1}</td>
+                                        <td class="fw-medium text-dark">${courseLabel}</td>
+                                        <td>
+                                            <div class="d-flex align-items-center gap-2">
+                                                <img src="${c.StaffPhoto}"
+                                                     onerror="this.src='/Content/Admin/assets/images/no-image.png';"
+                                                     style="width:34px;height:34px;object-fit:cover;"
+                                                     class="rounded-circle border flex-shrink-0" alt="">
+                                                <div>
+                                                    <div class="fw-medium text-dark">${c.StaffName || '-'}</div>
+                                                    <small class="text-secondary">${c.StaffMobileNo || ''}</small>
+                                                </div>
+                                            </div>
+                                        </td>
+                                    </tr>`;
+                                });
+                            } else {
+                                courseRows = `
+                                <tr>
+                                    <td colspan="3" class="text-center text-secondary py-3">
+                                        No course assigned to any staff for this student yet.
+                                    </td>
+                                </tr>`;
+                            }
+
+                            html += `
+                            <div class="border rounded-10 p-3 mb-3 bg-light bg-opacity-50">
+                                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pb-2 mb-3 border-bottom">
+                                    <div class="d-flex align-items-center gap-3">
+                                        <img src="${stu.StudentPhoto}"
+                                             onerror="this.src='/Content/Admin/assets/images/no-image.png';"
+                                             style="width:52px;height:52px;object-fit:cover;"
+                                             class="rounded-circle border" alt="">
+                                        <div>
+                                            <h6 class="mb-1 fw-semibold text-dark">${stu.StudentFullName}</h6>
+                                            <div class="d-flex flex-wrap gap-3 fs-14 text-secondary">
+                                                <span><strong>Enrollment No:</strong> ${stu.EnrollmentNo || '-'}</span>
+                                                <span><strong>Mobile:</strong> ${stu.StudentMobileNo || '-'}</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <span class="badge bg-primary bg-opacity-10 text-primary px-2 py-1">
+                                        Total Courses: ${stu.Courses ? stu.Courses.length : 0}
+                                    </span>
+                                </div>
+
+                                <div class="table-responsive bg-white rounded">
+                                    <table class="table table-sm align-middle mb-0">
+                                        <thead class="table-light">
+                                            <tr>
+                                                <th style="width:45px;">#</th>
+                                                <th>Course</th>
+                                                <th>Assigned Staff</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            ${courseRows}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>`;
+                        });
+
+                        $("#studentLookupBody").html(html);
+                    } else {
+                        $("#studentLookupBody").html(
+                            '<div class="text-center text-secondary py-4">No student found matching "' + term + '".</div>'
+                        );
+                    }
+                },
+                error: function () {
+                    $("#studentLookupBody").html(
+                        '<div class="text-center text-danger py-4">Failed to fetch student details.</div>'
+                    );
+                }
+            });
+        }
+        function PopulateLookupStaffDropdown() {
+            var $ddl = $("#ddlLookupTargetStaff");
+            $ddl.empty().append('<option value="">-- Select Staff to Move --</option>');
+            $.each(allStaffList, function (i, st) {
+                $ddl.append(`<option value="${st.UserID}">${st.StaffName}</option>`);
+            });
+        }
+
+        // Trigger search on button click or Enter key
+        $(document).on("click", "#btnSearchStudentCourse", function () {
+            SearchStudentCourses(false);
+        });
+
+        $("#txtStudentLookup").on("keypress", function (e) {
+            if (e.which === 13) {
+                e.preventDefault();
+                SearchStudentCourses(false);
+            }
+        });
+
+        function SearchStudentCourses(isRefreshAfterSave) {
+            var term = ($("#txtStudentLookup").val() || "").trim();
+            if (!term) {
+                Swal.fire({
+                    icon: "warning",
+                    title: "Enter Search Value",
+                    text: "Please enter Student Enrollment No, Full Name, or Mobile No."
+                });
+                return;
+            }
+
+            PopulateLookupStaffDropdown();
+            $("#lookupSearchSummary").text('Search query: "' + term + '"');
+
+            if (!isRefreshAfterSave) {
+                $("#studentLookupBody").html('<div class="text-center text-secondary py-4">Searching student records...</div>');
+                var modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('studentLookupModal'));
+                modal.show();
+            }
+
+            $.ajax({
+                url: '/bctechadmin/SearchStudentCoursesAndStaff',
+                type: 'GET',
+                data: { SearchTerm: term },
+                success: function (res) {
+                    if (res.Status == 1 && res.Data && res.Data.length > 0) {
+                        var html = "";
+
+                        $.each(res.Data, function (i, stu) {
+                            var courseRows = "";
+                            if (stu.Courses && stu.Courses.length > 0) {
+                                $.each(stu.Courses, function (j, c) {
+                                    var courseLabel = (c.CourseCode ? c.CourseCode + " - " : "") + c.CourseTitle;
+                                    var isAssigned = c.StaffUserID && c.StaffUserID > 0;
+                                    var staffDisplay = isAssigned
+                                        ? `<div class="fw-medium text-dark">${c.StaffName}</div>
+                                   <small class="text-secondary">${c.StaffMobileNo || ''}</small>`
+                                        : `<span class="badge bg-warning bg-opacity-10 text-warning fw-medium">Not Assigned</span>`;
+
+                                    courseRows += `
+                                <tr>
+                                    <td class="text-center">
+                                        <input type="checkbox"
+                                               class="form-check-input chk-lookup-course"
+                                               data-studentid="${stu.StudentID}"
+                                               data-courseid="${c.CourseID}">
+                                    </td>
+                                    <td>${j + 1}</td>
+                                    <td class="fw-medium text-dark">${courseLabel}</td>
+                                    <td>
+                                        <div class="d-flex align-items-center gap-2">
+                                            <img src="${c.StaffPhoto}"
+                                                 onerror="this.src='/Content/Admin/assets/images/no-image.png';"
+                                                 style="width:34px;height:34px;object-fit:cover;"
+                                                 class="rounded-circle border flex-shrink-0" alt="">
+                                            <div>${staffDisplay}</div>
+                                        </div>
+                                    </td>
+                                </tr>`;
+                                });
+                            } else {
+                                courseRows = `
+                            <tr>
+                                <td colspan="4" class="text-center text-secondary py-3">
+                                    No active courses found for this student.
+                                </td>
+                            </tr>`;
+                            }
+
+                            html += `
+                        <div class="border rounded-10 p-3 mb-3 bg-light bg-opacity-50 stu-lookup-card">
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pb-2 mb-3 border-bottom">
+                                <div class="d-flex align-items-center gap-3">
+                                    <img src="${stu.StudentPhoto}"
+                                         onerror="this.src='/Content/Admin/assets/images/no-image.png';"
+                                         style="width:52px;height:52px;object-fit:cover;"
+                                         class="rounded-circle border" alt="">
+                                    <div>
+                                        <h6 class="mb-1 fw-semibold text-dark">${stu.StudentFullName}</h6>
+                                        <div class="d-flex flex-wrap gap-3 fs-14 text-secondary">
+                                            <span><strong>Enrollment No:</strong> ${stu.EnrollmentNo || '-'}</span>
+                                            <span><strong>Mobile:</strong> ${stu.StudentMobileNo || '-'}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <span class="badge bg-primary bg-opacity-10 text-primary px-2 py-1">
+                                    Total Courses: ${stu.Courses ? stu.Courses.length : 0}
+                                </span>
+                            </div>
+
+                            <div class="table-responsive bg-white rounded">
+                                <table class="table table-hover table-sm align-middle mb-0">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th class="text-center" style="width:45px;">
+                                                <input type="checkbox" class="form-check-input chk-lookup-select-all" title="Select All">
+                                            </th>
+                                            <th style="width:45px;">#</th>
+                                            <th>Course</th>
+                                            <th>Assigned Staff</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        ${courseRows}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>`;
+                        });
+
+                        $("#studentLookupBody").html(html);
+                    } else {
+                        $("#studentLookupBody").html(
+                            '<div class="text-center text-secondary py-4">No student found matching "' + term + '".</div>'
+                        );
+                    }
+                },
+                error: function () {
+                    $("#studentLookupBody").html(
+                        '<div class="text-center text-danger py-4">Failed to fetch student details.</div>'
+                    );
+                }
+            });
+        }
+
+        // Select All toggle per student table inside lookup modal
+        $(document).on("change", ".chk-lookup-select-all", function () {
+            var $table = $(this).closest("table");
+            $table.find(".chk-lookup-course").prop("checked", $(this).is(":checked"));
+        });
+
+        $(document).on("change", ".chk-lookup-course", function () {
+            var $table = $(this).closest("table");
+            var total = $table.find(".chk-lookup-course").length;
+            var checked = $table.find(".chk-lookup-course:checked").length;
+            $table.find(".chk-lookup-select-all").prop("checked", total > 0 && total === checked);
+        });
+
+        // Save / Move selected courses to chosen staff and refresh modal + main cards
+        $(document).on("click", "#btnSaveLookupMove", function () {
+            var items = [];
+            $(".chk-lookup-course:checked").each(function () {
+                items.push({
+                    StudentID: parseInt($(this).data("studentid")),
+                    CourseID: parseInt($(this).data("courseid"))
+                });
+            });
+
+            var toStaffId = parseInt($("#ddlLookupTargetStaff").val() || "0");
+
+            if (items.length === 0) {
+                Swal.fire({
+                    icon: "warning",
+                    title: "Select Course",
+                    text: "Please check at least one course to assign or move."
+                });
+                return;
+            }
+
+            if (toStaffId <= 0) {
+                Swal.fire({
+                    icon: "warning",
+                    title: "Select Staff",
+                    text: "Please select a staff member from the dropdown."
+                });
+                return;
+            }
+
+            $.ajax({
+                url: '/bctechadmin/AssignOrMoveStudentCourses',
+                type: 'POST',
+                contentType: 'application/json; charset=utf-8',
+                data: JSON.stringify({
+                    ToStaffUserID: toStaffId,
+                    Items: items
+                }),
+                success: function (res) {
+                    if (res.Status == 1) {
+                        Swal.fire({
+                            icon: "success",
+                            title: "Saved!",
+                            text: res.Message,
+                            timer: 1500,
+                            showConfirmButton: false
+                        });
+
+                        // Refresh modal data so updated staff shows immediately, and refresh background cards
+                        SearchStudentCourses(true);
+                        LoadTransferList();
+                    } else {
+                        Swal.fire({ icon: "error", title: "Error", text: res.Message });
+                    }
+                },
+                error: function () {
+                    Swal.fire({
+                        icon: "error",
+                        title: "Oops...",
+                        text: "Something went wrong while updating staff assignment."
+                    });
+                }
+            });
+        });
+    </script>
+}

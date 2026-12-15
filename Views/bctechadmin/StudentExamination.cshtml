@@ -6,6 +6,39 @@
 }
 
 <style>
+    .exam-search-group {
+        width: 100%;
+        max-width: 400px;
+        display: flex;
+        align-items: stretch;
+        flex-wrap: nowrap;
+    }
+
+        .exam-search-group .input-group-text {
+            display: flex;
+            align-items: center;
+            height: 38px;
+            padding: 0 12px;
+            border-color: #ced4da;
+        }
+
+        .exam-search-group .form-control {
+            height: 38px;
+            font-size: 13px;
+            padding: 6px 12px;
+            border-color: #ced4da;
+            box-shadow: none;
+        }
+
+        .exam-search-group .btn {
+            height: 38px;
+            padding: 0 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-color: #ced4da;
+        }
+
     .exam-summary-table th {
         background-color: #e9ecef;
         color: #495057;
@@ -34,6 +67,19 @@
             color: #fff;
         }
 
+    .btn-teal-exam {
+        background-color: #0d9488;
+        border-color: #0d9488;
+        color: #fff;
+        font-weight: 500;
+    }
+
+        .btn-teal-exam:hover {
+            background-color: #0f766e;
+            border-color: #0f766e;
+            color: #fff;
+        }
+
     .students-table th {
         background-color: #f8f9fa;
         color: #495057;
@@ -47,15 +93,118 @@
         font-size: 13px;
         color: #334155;
     }
+
+    .students-table tbody tr[style] td {
+        background-color: inherit !important;
+    }
+
+    .student-exam-pagination .page-link {
+        color: #495057;
+        font-size: 13px;
+    }
+
+    .student-exam-pagination .page-item.active .page-link {
+        background-color: #6f42c1;
+        border-color: #6f42c1;
+        color: #fff;
+    }
+
+    .exam-mode-tabs .nav-link {
+        color: #475569;
+        font-weight: 600;
+        font-size: 13px;
+        border: 1px solid transparent;
+        border-top-left-radius: 0.5rem;
+        border-top-right-radius: 0.5rem;
+    }
+
+        .exam-mode-tabs .nav-link.active {
+            color: #1e3a8a;
+            background-color: #eff6ff;
+            border-color: #bfdbfe #bfdbfe #eff6ff;
+        }
+
+    .reexam-action-icon {
+        cursor: pointer;
+        text-decoration: none;
+    }
+
+    .js-theory-reexam {
+        color: #000000 !important;
+    }
+
+        .js-theory-reexam:hover {
+            color: #ffffff !important;
+        }
+
+    .js-practical-reexam {
+        color: #000000 !important;
+    }
+
+        .js-practical-reexam:hover {
+            color: #ffffff !important;
+        }
+
+    .exam-ajax-loader-overlay {
+        position: fixed;
+        inset: 0;
+        background: rgba(15, 23, 42, 0.35);
+        z-index: 9999;
+        display: none;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .exam-ajax-loader-box {
+        background: #ffffff;
+        padding: 18px 26px;
+        border-radius: 10px;
+        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.18);
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        font-size: 14px;
+        font-weight: 600;
+        color: #334155;
+    }
 </style>
+
+<div id="examAjaxLoader" class="exam-ajax-loader-overlay">
+    <div class="exam-ajax-loader-box">
+        <div class="spinner-border spinner-border-sm text-primary" role="status" aria-hidden="true"></div>
+        <span id="examAjaxLoaderText">Processing...</span>
+    </div>
+</div>
 
 <div class="card border-0 shadow-sm rounded-3 overflow-hidden">
     <!-- Blue Header Banner -->
-    <div class="px-4 py-3 text-white" style="background-color: #3b82f6;">
+    <div class="px-4 py-3 text-white" style="background-color: #3b82f6; color: white;">
         <h5 class="mb-0 fw-semibold">Students Examination</h5>
     </div>
 
     <div class="card-body p-4 bg-white">
+        <div id="ajaxAlertContainer">
+            @if (TempData["SuccessMsg"] != null)
+            {
+                <div class="alert alert-success alert-dismissible fade show" role="alert">
+                    @TempData["SuccessMsg"]
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+            }
+            @if (TempData["ErrorMsg"] != null)
+            {
+                <div class="alert alert-danger alert-dismissible fade show" role="alert">
+                    @TempData["ErrorMsg"]
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+            }
+        </div>
+
+        <form id="studentExamAjaxForm">
+            @Html.AntiForgeryToken()
+            <input type="hidden" id="Schedule_Exam_Id" name="Schedule_Exam_Id" value="@ViewBag.Schedule_Exam_Id" />
+        </form>
+
         <!-- Exam Info Summary Table -->
         <div class="table-responsive">
             <table class="table table-bordered text-center align-middle mb-4 exam-summary-table">
@@ -84,72 +233,568 @@
             </table>
         </div>
 
-        <hr class="my-3" style="border-top: 1px dashed #cbd5e1;" />
+        <!-- Theory Exam & Practical Exam Tabs -->
+        <ul class="nav nav-tabs exam-mode-tabs mt-3" id="examModeTabs" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link active"
+                        id="theory-exam-tab"
+                        data-bs-toggle="tab"
+                        data-bs-target="#theory-exam-pane"
+                        type="button"
+                        role="tab"
+                        aria-controls="theory-exam-pane"
+                        aria-selected="true">
+                    <i class="fa fa-book me-1"></i> Theory Exam
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link"
+                        id="practical-exam-tab"
+                        data-bs-toggle="tab"
+                        data-bs-target="#practical-exam-pane"
+                        type="button"
+                        role="tab"
+                        aria-controls="practical-exam-pane"
+                        aria-selected="false">
+                    <i class="fa fa-laptop me-1"></i> Practical Exam
+                </button>
+            </li>
+        </ul>
 
-        @using (Html.BeginForm("StudentExamination", "bctechAdmin", FormMethod.Post, new { enctype = "multipart/form-data" }))
-        {
-            @Html.AntiForgeryToken()
-            <input type="hidden" id="Schedule_Exam_Id" name="Schedule_Exam_Id" value="@ViewBag.Schedule_Exam_Id" />
-
-            <!-- Action Buttons & Secure Code Row -->
-            <div class="row align-items-center my-3">
-                <div class="col-md-6 d-flex flex-wrap gap-2">
-                    <button type="submit"
-                            name="submit"
-                            class="btn btn-purple-exam px-3 py-2"
-                            onclick="return confirm('Do you really want to Conduct Re-Examination?');">
-                        <i class="fa fa-check me-1"></i> Conduct Re-Examination
-                    </button>
-                    <a href="@Url.Action("GenerateSecureCode", "bctechAdmin", new { id = "" })" class="btn btn-danger px-3 py-2">
-                        <i class="fa fa-arrow-left me-1"></i> Back
-                    </a>
+        <div class="tab-content pt-3" id="examModeTabsContent">
+            <!-- ==================== THEORY EXAM TAB ==================== -->
+            <div class="tab-pane fade show active" id="theory-exam-pane" role="tabpanel" aria-labelledby="theory-exam-tab">
+                <!-- Action Buttons & Search Row -->
+                <div class="row align-items-center my-3 g-2">
+                    <div class="col-md-6 d-flex flex-wrap gap-2">
+                        <button type="button"
+                                id="btnConductTheoryReExam"
+                                class="btn btn-purple-exam px-3 py-2">
+                            <i class="fa fa-check me-1"></i> Conduct Theory Re-Examination
+                        </button>
+                        <a href="@Url.Action("ManageExamResult", "bctechadmin")" class="btn btn-danger px-3 py-2">
+                            <i class="fa fa-arrow-left me-1"></i> Back
+                        </a>
+                    </div>
+                    <div class="col-md-6 d-flex justify-content-md-end">
+                        <div class="input-group exam-search-group">
+                            <span class="input-group-text bg-light"><i class="fa fa-search text-secondary"></i></span>
+                            <input type="text"
+                                   id="txtSearchTheory"
+                                   class="form-control"
+                                   placeholder="Search Enrollment No or Student Name..."
+                                   autocomplete="off" />
+                            <button type="button" id="btnClearTheorySearch" class="btn btn-outline-secondary px-3" title="Clear">
+                                <i class="fa fa-times"></i>
+                            </button>
+                        </div>
+                    </div>
                 </div>
-                <div class="col-md-6 text-md-center mt-3 mt-md-0">
-                    <span class="fs-5 text-secondary fw-normal">
-                        Secure Code: @(string.IsNullOrEmpty(ViewBag.SecureCode as string) ? "-" : ViewBag.SecureCode)
-                    </span>
-                </div>
-            </div>
 
-            <!-- Students List Table -->
-            <div class="table-responsive mt-4">
-                <table id="tblStudentExam" class="table table-hover table-bordered align-middle mb-0 students-table" style="width: 100%;">
-                    <thead>
-                        <tr>
-                            <th style="width: 50px;">#</th>
-                            <th style="width: 110px;">Profile</th>
-                            <th>Enrollment No</th>
-                            <th>Student Name</th>
-                            <th>Gender</th>
-                            <th class="text-center" style="width: 100px;">Re-Exam</th>
-                        </tr>
-                    </thead>
-                    <tbody style="font-weight: 500;">
-                        @if (!string.IsNullOrEmpty(ViewBag.StudentExam as string))
-                        {
-                            @Html.Raw(ViewBag.StudentExam)
-                        }
-                        else
-                        {
+                <!-- Theory Students List Table -->
+                <div class="table-responsive mt-4">
+                    <table id="tblStudentExam" class="table table-hover table-bordered align-middle mb-0 students-table" style="width: 100%;">
+                        <thead>
                             <tr>
-                                <td colspan="6" class="text-center py-4 text-muted">No student examination records found.</td>
+                                <th style="width: 50px;">#</th>
+                                <th style="width: 110px;">Profile</th>
+                                <th>Enrollment No</th>
+                                <th>Student Name</th>
+                                <th>Gender</th>
+                                <th class="text-center" style="width: 100px;">Re-Exam</th>
                             </tr>
-                        }
-                    </tbody>
-                </table>
+                        </thead>
+                        <tbody id="tbodyTheoryExam" style="font-weight: 500;">
+                            @if (!string.IsNullOrEmpty(ViewBag.StudentExam as string))
+                            {
+                                @Html.Raw(ViewBag.StudentExam)
+                            }
+                            else
+                            {
+                                <tr id="emptyStudentRow">
+                                    <td colspan="6" class="text-center py-4 text-muted">No student examination records found.</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Theory Pagination Info & Controls -->
+                <div id="studentPaginationBar" class="row align-items-center justify-content-between mt-3 g-2" style="display: none;">
+                    <div class="col-sm-12 col-md-5">
+                        <div id="studentPaginationInfo" class="small text-secondary"></div>
+                    </div>
+                    <div class="col-sm-12 col-md-7">
+                        <nav aria-label="Theory student examination pagination">
+                            <ul id="studentPaginationList" class="pagination pagination-sm justify-content-md-end mb-0 student-exam-pagination"></ul>
+                        </nav>
+                    </div>
+                </div>
             </div>
-        }
+
+            <!-- ==================== PRACTICAL EXAM TAB ==================== -->
+            <div class="tab-pane fade" id="practical-exam-pane" role="tabpanel" aria-labelledby="practical-exam-tab">
+                <!-- Practical Action Buttons & Search Row -->
+                <div class="row align-items-center my-3 g-2">
+                    <div class="col-md-6 d-flex flex-wrap gap-2">
+                        <button type="button"
+                                id="btnConductPracticalReExam"
+                                class="btn btn-teal-exam px-3 py-2">
+                            <i class="fa fa-check me-1"></i> Conduct Practical Re-Examination
+                        </button>
+                        <a href="@Url.Action("ManageExamResult", "bctechadmin")" class="btn btn-danger px-3 py-2">
+                            <i class="fa fa-arrow-left me-1"></i> Back
+                        </a>
+                    </div>
+                    <div class="col-md-6 d-flex justify-content-md-end">
+                        <div class="input-group exam-search-group">
+                            <span class="input-group-text bg-light"><i class="fa fa-search text-secondary"></i></span>
+                            <input type="text"
+                                   id="txtSearchPractical"
+                                   class="form-control"
+                                   placeholder="Search Enrollment No or Student Name..."
+                                   autocomplete="off" />
+                            <button type="button" id="btnClearPracticalSearch" class="btn btn-outline-secondary px-3" title="Clear">
+                                <i class="fa fa-times"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Practical Students List Table -->
+                <div class="table-responsive mt-4">
+                    <table id="tblPracticalExam" class="table table-hover table-bordered align-middle mb-0 students-table" style="width: 100%;">
+                        <thead>
+                            <tr>
+                                <th style="width: 50px;">#</th>
+                                <th style="width: 110px;">Profile</th>
+                                <th>Enrollment No</th>
+                                <th>Student Name</th>
+                                <th>Gender</th>
+                                <th class="text-center" style="width: 100px;">Re-Exam</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbodyPracticalExam" style="font-weight: 500;">
+                            @if (!string.IsNullOrEmpty(ViewBag.PracticalStudentExam as string))
+                            {
+                                @Html.Raw(ViewBag.PracticalStudentExam)
+                            }
+                            else
+                            {
+                                <tr id="emptyPracticalStudentRow">
+                                    <td colspan="6" class="text-center py-4 text-muted">No practical examination records found.</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Practical Pagination Info & Controls -->
+                <div id="practicalPaginationBar" class="row align-items-center justify-content-between mt-3 g-2" style="display: none;">
+                    <div class="col-sm-12 col-md-5">
+                        <div id="practicalPaginationInfo" class="small text-secondary"></div>
+                    </div>
+                    <div class="col-sm-12 col-md-7">
+                        <nav aria-label="Practical student examination pagination">
+                            <ul id="practicalPaginationList" class="pagination pagination-sm justify-content-md-end mb-0 student-exam-pagination"></ul>
+                        </nav>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
 </div>
 
 @section Scripts {
     <script>
         $(document).ready(function () {
-            if ($.fn.DataTable && $('#tblStudentExam tbody tr').length > 0 && !$('#tblStudentExam tbody tr td').first().attr('colspan')) {
-                $('#tblStudentExam').DataTable({
-                    pageLength: 25
+            var scheduleExamId = parseInt($('#Schedule_Exam_Id').val(), 10) || 0;
+            var antiForgeryToken = $('#studentExamAjaxForm input[name="__RequestVerificationToken"]').val();
+            var activeLoaderCount = 0;
+
+            function showLoader(text) {
+                activeLoaderCount++;
+                $('#examAjaxLoaderText').text(text || 'Processing...');
+                $('#examAjaxLoader').css('display', 'flex');
+            }
+
+            function hideLoader() {
+                activeLoaderCount = Math.max(0, activeLoaderCount - 1);
+                if (activeLoaderCount === 0) {
+                    $('#examAjaxLoader').hide();
+                }
+            }
+
+            function showSwalConfirm(titleText, confirmBtnColor, onConfirm) {
+                if (typeof Swal !== 'undefined') {
+                    Swal.fire({
+                        title: titleText,
+                        icon: 'warning',
+                        showCancelButton: true,
+                        confirmButtonColor: confirmBtnColor || '#6f42c1',
+                        cancelButtonColor: '#6c757d',
+                        confirmButtonText: 'Yes, Conduct!',
+                        cancelButtonText: 'Cancel'
+                    }).then(function (result) {
+                        if (result.isConfirmed) {
+                            onConfirm();
+                        }
+                    });
+                } else {
+                    if (confirm(titleText)) {
+                        onConfirm();
+                    }
+                }
+            }
+
+            function showAjaxAlert(type, message) {
+                if (typeof Swal !== 'undefined') {
+                    Swal.fire({
+                        icon: type === 'success' ? 'success' : 'error',
+                        title: type === 'success' ? 'Success' : 'Error',
+                        text: message,
+                        timer: 2200,
+                        showConfirmButton: false
+                    });
+                    return;
+                }
+
+                var alertClass = type === 'success' ? 'alert-success' : 'alert-danger';
+                var html =
+                    '<div class="alert ' + alertClass + ' alert-dismissible fade show" role="alert">' +
+                    message +
+                    '<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>' +
+                    '</div>';
+                $('#ajaxAlertContainer').html(html);
+            }
+
+            function initTablePagination(config) {
+                var $tbody = $(config.tableSelector + ' tbody');
+                var $allRows = $tbody.find('tr').not(config.emptyRowSelector).not(config.noMatchRowSelector);
+                var $searchInput = $(config.searchInputSelector);
+                var pageSize = 25;
+                var currentPage = 1;
+
+                if ($allRows.length === 0) {
+                    $(config.barSelector).hide();
+                    return;
+                }
+
+                function getFilteredRows() {
+                    var term = $.trim($searchInput.val() || '').toLowerCase();
+                    if (!term) {
+                        return $allRows;
+                    }
+                    return $allRows.filter(function () {
+                        var $cells = $(this).find('td');
+                        var enrollText = $cells.eq(2).text().toLowerCase();
+                        var nameText = $cells.eq(3).text().toLowerCase();
+                        return enrollText.indexOf(term) !== -1 || nameText.indexOf(term) !== -1;
+                    });
+                }
+
+                function renderPagination(totalRows, totalPages) {
+                    var $list = $(config.listSelector);
+                    $list.empty();
+
+                    if (totalRows === 0 || totalPages <= 1) {
+                        $(config.barSelector).hide();
+                        return;
+                    }
+
+                    $(config.barSelector).show();
+
+                    var prevDisabled = currentPage <= 1 ? ' disabled' : '';
+                    $list.append(
+                        '<li class="page-item' + prevDisabled + '">' +
+                        '<a class="page-link" href="javascript:void(0)" data-page="' + (currentPage - 1) + '">Previous</a>' +
+                        '</li>'
+                    );
+
+                    var startPage = Math.max(1, currentPage - 2);
+                    var endPage = Math.min(totalPages, startPage + 4);
+                    startPage = Math.max(1, endPage - 4);
+
+                    for (var p = startPage; p <= endPage; p++) {
+                        var activeClass = p === currentPage ? ' active' : '';
+                        $list.append(
+                            '<li class="page-item' + activeClass + '">' +
+                            '<a class="page-link" href="javascript:void(0)" data-page="' + p + '">' + p + '</a>' +
+                            '</li>'
+                        );
+                    }
+
+                    var nextDisabled = currentPage >= totalPages ? ' disabled' : '';
+                    $list.append(
+                        '<li class="page-item' + nextDisabled + '">' +
+                        '<a class="page-link" href="javascript:void(0)" data-page="' + (currentPage + 1) + '">Next</a>' +
+                        '</li>'
+                    );
+                }
+
+                function updateTableView() {
+                    var $filteredRows = getFilteredRows();
+                    var totalRows = $filteredRows.length;
+                    var totalPages = Math.max(1, Math.ceil(totalRows / pageSize));
+
+                    if (currentPage > totalPages) currentPage = totalPages;
+                    if (currentPage < 1) currentPage = 1;
+
+                    $allRows.hide();
+                    $tbody.find(config.noMatchRowSelector).remove();
+
+                    if (totalRows === 0) {
+                        $tbody.append(
+                            '<tr id="' + config.noMatchRowId + '"><td colspan="6" class="text-center py-4 text-muted">No matching student found.</td></tr>'
+                        );
+                        $(config.barSelector).hide();
+                        return;
+                    }
+
+                    var startIdx = (currentPage - 1) * pageSize;
+                    var endIdx = Math.min(startIdx + pageSize, totalRows);
+
+                    $filteredRows.slice(startIdx, endIdx).show();
+
+                    $(config.infoSelector).text(
+                        'Showing ' + (startIdx + 1) + ' to ' + endIdx + ' of ' + totalRows + ' entries'
+                    );
+
+                    renderPagination(totalRows, totalPages);
+                }
+
+                $searchInput.off('input.examSearch').on('input.examSearch', function () {
+                    currentPage = 1;
+                    updateTableView();
+                });
+
+                $(config.clearBtnSelector).off('click.examSearch').on('click.examSearch', function () {
+                    $searchInput.val('');
+                    currentPage = 1;
+                    updateTableView();
+                    $searchInput.focus();
+                });
+
+                $(document).off('click', config.listSelector + ' .page-link').on('click', config.listSelector + ' .page-link', function (e) {
+                    e.preventDefault();
+                    var $li = $(this).parent();
+                    if ($li.hasClass('disabled') || $li.hasClass('active')) return;
+                    var targetPage = parseInt($(this).attr('data-page'), 10);
+                    if (!isNaN(targetPage) && targetPage >= 1) {
+                        currentPage = targetPage;
+                        updateTableView();
+                    }
+                });
+
+                updateTableView();
+            }
+
+            function bindTheoryPagination() {
+                initTablePagination({
+                    tableSelector: '#tblStudentExam',
+                    emptyRowSelector: '#emptyStudentRow',
+                    noMatchRowSelector: '#noMatchTheoryRow',
+                    noMatchRowId: 'noMatchTheoryRow',
+                    searchInputSelector: '#txtSearchTheory',
+                    clearBtnSelector: '#btnClearTheorySearch',
+                    barSelector: '#studentPaginationBar',
+                    infoSelector: '#studentPaginationInfo',
+                    listSelector: '#studentPaginationList'
                 });
             }
+
+            function bindPracticalPagination() {
+                initTablePagination({
+                    tableSelector: '#tblPracticalExam',
+                    emptyRowSelector: '#emptyPracticalStudentRow',
+                    noMatchRowSelector: '#noMatchPracticalRow',
+                    noMatchRowId: 'noMatchPracticalRow',
+                    searchInputSelector: '#txtSearchPractical',
+                    clearBtnSelector: '#btnClearPracticalSearch',
+                    barSelector: '#practicalPaginationBar',
+                    infoSelector: '#practicalPaginationInfo',
+                    listSelector: '#practicalPaginationList'
+                });
+            }
+
+            function refreshTheoryTableViaAjax(showSpinner) {
+                if (!scheduleExamId) return;
+                if (showSpinner) showLoader('Refreshing theory records...');
+                $.ajax({
+                    url: '/bctechadmin/StudentExamination/' + scheduleExamId,
+                    type: 'GET',
+                    cache: false,
+                    success: function (res) {
+                        if (res && res.status) {
+                            $('#tbodyTheoryExam').html(
+                                res.rowsHtml || '<tr id="emptyStudentRow"><td colspan="6" class="text-center py-4 text-muted">No student examination records found.</td></tr>'
+                            );
+                            bindTheoryPagination();
+                        }
+                    },
+                    complete: function () {
+                        if (showSpinner) hideLoader();
+                    }
+                });
+            }
+
+            function refreshPracticalTableViaAjax(showSpinner) {
+                if (!scheduleExamId) return;
+                if (showSpinner) showLoader('Refreshing practical records...');
+                $.ajax({
+                    url: '/bctechadmin/PracticalStudentExamination/' + scheduleExamId,
+                    type: 'GET',
+                    cache: false,
+                    success: function (res) {
+                        if (res && res.status) {
+                            $('#tbodyPracticalExam').html(
+                                res.rowsHtml || '<tr id="emptyPracticalStudentRow"><td colspan="6" class="text-center py-4 text-muted">No practical examination records found.</td></tr>'
+                            );
+                            bindPracticalPagination();
+                        }
+                    },
+                    complete: function () {
+                        if (showSpinner) hideLoader();
+                    }
+                });
+            }
+
+            // 1. Bulk Theory Re-Exam
+            $('#btnConductTheoryReExam').on('click', function () {
+                var $btn = $(this);
+                showSwalConfirm('Do you really want to Conduct Theory Re-Examination?', '#6f42c1', function () {
+                    $btn.prop('disabled', true);
+                    showLoader('Conducting theory re-examination...');
+
+                    $.ajax({
+                        url: '/bctechadmin/StudentExamination/' + scheduleExamId,
+                        type: 'POST',
+                        data: {
+                            __RequestVerificationToken: antiForgeryToken,
+                            id: scheduleExamId
+                        },
+                        success: function (res) {
+                            if (res && res.status) {
+                                showAjaxAlert('success', res.message || 'Theory re-examination conducted successfully.');
+                                refreshTheoryTableViaAjax(false);
+                            } else {
+                                showAjaxAlert('error', (res && res.message) || 'Failed to conduct theory re-examination.');
+                            }
+                        },
+                        error: function () {
+                            showAjaxAlert('error', 'Server error while conducting theory re-examination.');
+                        },
+                        complete: function () {
+                            $btn.prop('disabled', false);
+                            hideLoader();
+                        }
+                    });
+                });
+            });
+
+            // 2. Single Student Theory Re-Exam
+            $(document).on('click', '.js-theory-reexam', function (e) {
+                e.preventDefault();
+                var hallTicketId = $(this).data('id');
+                if (!hallTicketId) return;
+
+                showSwalConfirm('Do you really want to Conduct Theory Re-Examination?', '#6f42c1', function () {
+                    showLoader('Updating student re-examination...');
+
+                    $.ajax({
+                        url: '/bctechadmin/StudentExaminationUpdate/' + hallTicketId,
+                        type: 'POST',
+                        data: {
+                            __RequestVerificationToken: antiForgeryToken,
+                            id: hallTicketId
+                        },
+                        success: function (res) {
+                            if (res && res.status) {
+                                showAjaxAlert('success', res.message || 'Student theory re-examination status updated.');
+                                refreshTheoryTableViaAjax(false);
+                            } else {
+                                showAjaxAlert('error', (res && res.message) || 'Failed to update student re-examination status.');
+                            }
+                        },
+                        error: function () {
+                            showAjaxAlert('error', 'Server error while updating student re-examination status.');
+                        },
+                        complete: function () {
+                            hideLoader();
+                        }
+                    });
+                });
+            });
+
+            // 3. Bulk Practical Re-Exam
+            $('#btnConductPracticalReExam').on('click', function () {
+                var $btn = $(this);
+                showSwalConfirm('Do you really want to Conduct Practical Re-Examination?', '#0d9488', function () {
+                    $btn.prop('disabled', true);
+                    showLoader('Conducting practical re-examination...');
+
+                    $.ajax({
+                        url: '/bctechadmin/PracticalExamination/' + scheduleExamId,
+                        type: 'POST',
+                        data: {
+                            __RequestVerificationToken: antiForgeryToken,
+                            id: scheduleExamId
+                        },
+                        success: function (res) {
+                            if (res && res.status) {
+                                showAjaxAlert('success', res.message || 'Practical re-examination conducted successfully.');
+                                refreshPracticalTableViaAjax(false);
+                            } else {
+                                showAjaxAlert('error', (res && res.message) || 'Failed to conduct practical re-examination.');
+                            }
+                        },
+                        error: function () {
+                            showAjaxAlert('error', 'Server error while conducting practical re-examination.');
+                        },
+                        complete: function () {
+                            $btn.prop('disabled', false);
+                            hideLoader();
+                        }
+                    });
+                });
+            });
+
+            // 4. Single Student Practical Re-Exam
+            $(document).on('click', '.js-practical-reexam', function (e) {
+                e.preventDefault();
+                var hallTicketId = $(this).data('id');
+                if (!hallTicketId) return;
+
+                showSwalConfirm('Do you really want to Conduct Practical Re-Examination?', '#0d9488', function () {
+                    showLoader('Updating practical re-examination...');
+
+                    $.ajax({
+                        url: '/bctechadmin/PracticalExaminationUpdate/' + hallTicketId,
+                        type: 'POST',
+                        data: {
+                            __RequestVerificationToken: antiForgeryToken,
+                            id: hallTicketId
+                        },
+                        success: function (res) {
+                            if (res && res.status) {
+                                showAjaxAlert('success', res.message || 'Student practical re-examination status updated.');
+                                refreshPracticalTableViaAjax(false);
+                            } else {
+                                showAjaxAlert('error', (res && res.message) || 'Failed to update student practical re-examination status.');
+                            }
+                        },
+                        error: function () {
+                            showAjaxAlert('error', 'Server error while updating student practical re-examination status.');
+                        },
+                        complete: function () {
+                            hideLoader();
+                        }
+                    });
+                });
+            });
+
+            bindTheoryPagination();
+            refreshPracticalTableViaAjax(false);
         });
     </script>
 }
