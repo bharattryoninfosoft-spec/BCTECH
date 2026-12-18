@@ -1,0 +1,32 @@
+@{
+    Layout = null;
+}
+
+<!DOCTYPE html>
+
+<html>
+<head>
+    <meta name="viewport" content="width=device-width" />
+    <title>CCC - Certificate</title>
+    <style>
+        @@font-face {
+            font-family: 'Edwardian Script ITC';
+            src: url('/Content/ITCEDSCR.TTF');
+        }
+
+        @@media print {
+            a:link {
+                border-bottom: none !important;
+                text-decoration: none !important;
+            }
+
+            a[href]:after {
+                content: none !important;
+            }
+        }
+    </style>
+</head>
+<body>
+    @Html.Raw(ViewBag.CCCCertificate)
+</body>
+</html>

@@ -1,4 +1,4 @@
-﻿<Project ToolsVersion="15.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+<Project ToolsVersion="15.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <Import Project="..\packages\Microsoft.CodeDom.Providers.DotNetCompilerPlatform.2.0.1\build\net46\Microsoft.CodeDom.Providers.DotNetCompilerPlatform.props" Condition="Exists('..\packages\Microsoft.CodeDom.Providers.DotNetCompilerPlatform.2.0.1\build\net46\Microsoft.CodeDom.Providers.DotNetCompilerPlatform.props')" />
   <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
   <PropertyGroup>
@@ -670,6 +670,8 @@
     <Compile Include="Models\StudentEnquiryFollowUpModel.cs" />
     <Compile Include="Models\StudentEnquiryModel.cs" />
     <Compile Include="Models\StudentExamResult.cs" />
+    <Compile Include="Models\StaffAttendanceModel.cs" />
+    <Compile Include="Models\StudentCertificateModel.cs" />
     <Compile Include="Models\StudentMasterViewModel.cs" />
     <Compile Include="Models\SupplierPartyMaster.cs" />
     <Compile Include="Models\UnitMasterModel.cs" />
@@ -858,15 +860,28 @@
     <Content Include="Views\bctechadmin\ReExamHallTicketGenerate.cshtml" />
     <Content Include="Views\bctechadmin\StudentDocumentMaster.cshtml" />
     <Content Include="Views\bctechadmin\StudentFeeReceiptPrint.cshtml" />
-    <Content Include="Views\bctechadmin\ManageExamResult.cshtml" />
     <Content Include="Views\bctechadmin\StudentExamination.cshtml" />
     <Content Include="Views\bctechadmin\AssignStudentToStaff.cshtml" />
     <Content Include="Views\bctechadmin\StudentToStaffAssignView.cshtml" />
-    <Content Include="Views\bctechadmin\StudentsExamResult.cshtml" />
     <Content Include="Views\bctechadmin\StudentExamResultEntry.cshtml" />
     <Content Include="Views\bctechadmin\StudentExamResult.cshtml" />
     <Content Include="Views\bctechadmin\StudentExamResultView.cshtml" />
     <Content Include="Views\bctechadmin\StudentExamResultPrint.cshtml" />
+    <Content Include="Views\bctechadmin\ManageStudentsExam.cshtml" />
+    <Content Include="Views\bctechadmin\StaffAttendance.cshtml" />
+    <Content Include="Views\bctechadmin\CreateStaffAttendance.cshtml" />
+    <Content Include="Views\bctechadmin\StaffAttendancePdf.cshtml" />
+    <Content Include="Views\bctechadmin\OldStudentExamMarksView.cshtml" />
+    <Content Include="Views\bctechadmin\StudentMarkSheetCertificateView.cshtml" />
+    <Content Include="Views\bctechadmin\MarksheetCertificatePrint.cshtml" />
+    <Content Include="Views\bctechadmin\MarksSheet.cshtml" />
+    <Content Include="Views\bctechadmin\Certificate.cshtml" />
+    <Content Include="Views\bctechadmin\CCCCertificate.cshtml" />
+    <Content Include="Views\bctechadmin\StudentMarksheetAdd.cshtml" />
+    <Content Include="Views\bctechadmin\StudentCertificateAdd.cshtml" />
+    <Content Include="Views\bctechadmin\ManageStudentExamMarksheet.cshtml" />
+    <Content Include="Views\bctechadmin\StudentExamResultDisplay.cshtml" />
+    <Content Include="Views\bctechadmin\StudentDetails.cshtml" />
     <None Include="Web.Debug.config">
       <DependentUpon>Web.config</DependentUpon>
     </None>

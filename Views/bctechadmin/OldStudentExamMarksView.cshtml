@@ -1,0 +1,290 @@
+@{
+    ViewBag.Title = "Old Student Exam Marks";
+    Layout = "~/Views/bctechadmin/LayoutAdmin.cshtml";
+}
+
+<input type="hidden" id="hfLoggedInBranchID" value="@ViewBag.LoggedInBranchID" />
+<input type="hidden" id="hfSecureCode" value="" />
+
+<div class="row g-3">
+    <!-- Left Card: Branch & Schedule Exam Selection -->
+    <div class="col-lg-4">
+        <div class="card bg-white border border-white rounded-10 shadow-sm mb-3">
+            <div class="card-header bg-transparent border-bottom py-3 px-3 d-flex align-items-center gap-2">
+                <i class="ri-filter-3-line text-primary fs-18"></i>
+                <h6 class="mb-0 fw-bold text-dark">Exam Filter</h6>
+            </div>
+            <div class="card-body p-3">
+                <div class="mb-3">
+                    <label class="form-label fs-13 fw-semibold text-secondary mb-1">Select Branch <span class="text-danger">*</span></label>
+                    <select id="ddlBranch" class="form-select select2" disabled>
+                        <option value="">Select Branch</option>
+                    </select>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label fs-13 fw-semibold text-secondary mb-1">Select Schedule Exam <span class="text-danger">*</span></label>
+                    <select id="ddlScheduleExam" class="form-select select2">
+                        <option value="">Select Schedule Exam</option>
+                    </select>
+                </div>
+
+                <div class="d-grid pt-1">
+                    <button type="button" class="btn btn-primary text-white fw-semibold py-2" id="btnViewStudents" onclick="LoadOldStudentExamData()">
+                        <i class="ri-eye-line me-1"></i> View Students Details
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Right Card: Marks Entry & Saved Records -->
+    <div class="col-lg-8">
+        <div class="card bg-white border border-white rounded-10 shadow-sm mb-3">
+            <div class="card-header bg-transparent border-bottom py-2 px-3 d-flex justify-content-between align-items-center">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="ri-user-star-line text-primary fs-18"></i>
+                    <h6 class="mb-0 fw-bold text-dark">Students Records</h6>
+                    <span class="badge bg-primary-subtle text-primary rounded-pill px-2 py-1 fs-12 fw-semibold" id="lblRecordCount">0 Records</span>
+                </div>
+            </div>
+            <div class="card-body p-3">
+                <div class="p-3 bg-light rounded-3 border mb-3">
+                    <div class="row g-2 align-items-end">
+                        <div class="col-md-5">
+                            <label class="form-label fs-12 fw-semibold text-secondary mb-1">Select Student <span class="text-danger">*</span></label>
+                            <select id="ddlStudent" class="form-select select2">
+                                <option value="">Select Student</option>
+                            </select>
+                        </div>
+                        <div class="col-md-2 col-6">
+                            <label class="form-label fs-12 fw-semibold text-secondary mb-1">Practical Mark</label>
+                            <input type="tel" id="txtPracticalMark" class="form-control form-control-sm text-center" style="height: 38px;" placeholder="0" maxlength="3" onkeypress="return event.charCode >= 48 && event.charCode <= 57" />
+                        </div>
+                        <div class="col-md-2 col-6">
+                            <label class="form-label fs-12 fw-semibold text-secondary mb-1">Theory Mark</label>
+                            <input type="tel" id="txtTheoryMark" class="form-control form-control-sm text-center" style="height: 38px;" placeholder="0" maxlength="3" onkeypress="return event.charCode >= 48 && event.charCode <= 57" />
+                        </div>
+                        <div class="col-md-3 d-flex gap-2">
+                            <button type="button" class="btn btn-success text-white fw-semibold px-3 text-nowrap flex-fill d-inline-flex align-items-center justify-content-center" style="height: 38px;" id="btnAddMark" onclick="SaveOldStudentMark()">
+                                <i class="ri-add-line me-1"></i> Add
+                            </button>
+                            <a href="/bctechadmin/ViewHallTicketExam" class="btn btn-outline-secondary fw-medium px-3 text-nowrap flex-fill d-inline-flex align-items-center justify-content-center" style="height: 38px;">
+                                <i class="ri-arrow-left-line me-1"></i> Back
+                            </a>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle border-bottom mb-0" style="table-layout: auto; width: 100%;">
+                        <thead class="table-light">
+                            <tr>
+                                <th class="text-center text-nowrap" style="width: 45px;">#</th>
+                                <th>Student Name</th>
+                                <th class="text-center text-nowrap" style="width: 130px;">Practical Mark</th>
+                                <th class="text-center text-nowrap" style="width: 130px;">Theory Mark</th>
+                                <th class="text-center text-nowrap" style="width: 80px;">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tblOldStudentMarksBody">
+                            <tr>
+                                <td colspan="5" class="text-center text-muted py-4">Select Branch and Schedule Exam, then click "View Students Details".</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        var scheduleExamList = [];
+
+        $(document).ready(function () {
+            if ($.fn.select2) {
+                $(".select2").select2({
+                    width: "100%",
+                    placeholder: "Select",
+                    allowClear: true
+                });
+            }
+
+            LoadBranches();
+            LoadScheduleExams();
+
+            $("#ddlScheduleExam").on("change", function () {
+                var id = parseInt($(this).val()) || 0;
+                var match = scheduleExamList.find(x => x.ScheduleExamId == id);
+                $("#hfSecureCode").val(match ? (match.SecureCode || "") : "");
+            });
+        });
+
+        function LoadBranches() {
+            $.ajax({
+                type: "POST",
+                url: "/bctechadmin/GetBranchDropdown",
+                contentType: "application/json; charset=utf-8",
+                dataType: "json",
+                data: "{}",
+                success: function (res) {
+                    var list = Array.isArray(res) ? res : (res.Data || []);
+                    var html = "<option value=''>Select Branch</option>";
+                    $.each(list, function (i, item) {
+                        html += "<option value='" + item.BranchID + "'>" + item.BranchName + "</option>";
+                    });
+                    $("#ddlBranch").html(html);
+                    var activeBranch = parseInt($("#hfLoggedInBranchID").val()) || 0;
+                    if (activeBranch > 0) {
+                        $("#ddlBranch").val(activeBranch).trigger("change.select2");
+                    }
+                }
+            });
+        }
+
+        function LoadScheduleExams() {
+            $.ajax({
+                type: "GET",
+                url: "/bctechadmin/GetOldStudentScheduleExams",
+                dataType: "json",
+                success: function (res) {
+                    scheduleExamList = Array.isArray(res) ? res : [];
+                    var html = "<option value=''>Select Schedule Exam</option>";
+                    $.each(scheduleExamList, function (i, item) {
+                        html += "<option value='" + item.ScheduleExamId + "'>" + item.DisplayTitle + "</option>";
+                    });
+                    $("#ddlScheduleExam").html(html).trigger("change.select2");
+                }
+            });
+        }
+
+        function LoadOldStudentExamData() {
+            var branchId = parseInt($("#ddlBranch").val()) || 0;
+            var scheduleExamId = parseInt($("#ddlScheduleExam").val()) || 0;
+
+            if (branchId <= 0) { toastr.warning("Please select Branch."); return; }
+            if (scheduleExamId <= 0) { toastr.warning("Please select Schedule Exam."); return; }
+
+            $.ajax({
+                type: "GET",
+                url: "/bctechadmin/GetOldStudentExamData",
+                data: { branchId: branchId, scheduleExamId: scheduleExamId },
+                dataType: "json",
+                beforeSend: function () {
+                    $("#tblOldStudentMarksBody").html("<tr><td colspan='5' class='text-center py-4'><div class='spinner-border spinner-border-sm text-primary'></div></td></tr>");
+                },
+                success: function (res) {
+                    var students = (res && res.Students) ? res.Students : [];
+                    var stuHtml = "<option value=''>Select Student</option>";
+                    $.each(students, function (i, item) {
+                        stuHtml += "<option value='" + item.StudentID + "'>" + item.DisplayText + "</option>";
+                    });
+                    $("#ddlStudent").html(stuHtml).trigger("change.select2");
+
+                    var marks = (res && res.Marks) ? res.Marks : [];
+                    $("#lblRecordCount").text(marks.length + " Record" + (marks.length === 1 ? "" : "s"));
+                    if (marks.length === 0) {
+                        $("#tblOldStudentMarksBody").html("<tr><td colspan='5' class='text-center text-muted py-4'>No old student exam marks found for this exam.</td></tr>");
+                        return;
+                    }
+
+                    var rowsHtml = "";
+                    $.each(marks, function (i, item) {
+                        rowsHtml += "<tr>";
+                        rowsHtml += "<td class='text-center fw-bold text-muted'>" + (i + 1) + "</td>";
+                        rowsHtml += "<td class='fw-medium text-dark'>" + item.StudentDisplay + "</td>";
+                        rowsHtml += "<td class='text-center fw-semibold'>" + item.PracticalExamMark + "</td>";
+                        rowsHtml += "<td class='text-center fw-semibold'>" + item.TheoryExamMark + "</td>";
+                        rowsHtml += "<td class='text-center'>";
+                        rowsHtml += "  <a href='javascript:void(0)' onclick='DeleteOldStudentMark(" + item.ScheduleExamId + ", " + item.StudentID + ")' class='btn btn-sm btn-outline-danger p-1 px-2' title='Delete'><i class='ri-delete-bin-line fs-14'></i></a>";
+                        rowsHtml += "</td>";
+                        rowsHtml += "</tr>";
+                    });
+                    $("#tblOldStudentMarksBody").html(rowsHtml);
+                },
+                error: function () {
+                    $("#tblOldStudentMarksBody").html("<tr><td colspan='5' class='text-center text-danger py-4'>Failed to load data.</td></tr>");
+                }
+            });
+        }
+
+        function SaveOldStudentMark() {
+            var branchId = parseInt($("#ddlBranch").val()) || 0;
+            var scheduleExamId = parseInt($("#ddlScheduleExam").val()) || 0;
+            var studentId = parseInt($("#ddlStudent").val()) || 0;
+            var practicalMark = parseInt($("#txtPracticalMark").val()) || 0;
+            var theoryMark = parseInt($("#txtTheoryMark").val()) || 0;
+            var secureCode = $("#hfSecureCode").val() || "";
+
+            if (branchId <= 0) { toastr.warning("Please select Branch."); return; }
+            if (scheduleExamId <= 0) { toastr.warning("Please select Schedule Exam."); return; }
+            if (studentId <= 0) { toastr.warning("Please select Student."); return; }
+
+            $.ajax({
+                type: "POST",
+                url: "/bctechadmin/SaveOldStudentExamMark",
+                data: {
+                    branchId: branchId,
+                    scheduleExamId: scheduleExamId,
+                    studentId: studentId,
+                    practicalMark: practicalMark,
+                    theoryMark: theoryMark,
+                    secureCode: secureCode
+                },
+                dataType: "json",
+                beforeSend: function () {
+                    $("#btnAddMark").prop("disabled", true);
+                },
+                complete: function () {
+                    $("#btnAddMark").prop("disabled", false);
+                },
+                success: function (res) {
+                    if (res && res.IsSuccess) {
+                        toastr.success(res.Message);
+                        $("#txtPracticalMark").val("");
+                        $("#txtTheoryMark").val("");
+                        LoadOldStudentExamData();
+                    } else {
+                        toastr.error((res && res.Message) ? res.Message : "Failed to save marks.");
+                    }
+                },
+                error: function () {
+                    toastr.error("Server error while saving marks.");
+                }
+            });
+        }
+
+        function DeleteOldStudentMark(scheduleExamId, studentId) {
+            Swal.fire({
+                title: "Delete Record?",
+                text: "Do you really want to delete this student's exam mark?",
+                icon: "warning",
+                showCancelButton: true,
+                confirmButtonColor: "#d33",
+                confirmButtonText: "Yes, Delete!"
+            }).then(function (result) {
+                if (result.isConfirmed) {
+                    $.ajax({
+                        type: "POST",
+                        url: "/bctechadmin/DeleteOldStudentExamMark",
+                        data: { scheduleExamId: scheduleExamId, studentId: studentId },
+                        dataType: "json",
+                        success: function (res) {
+                            if (res && res.IsSuccess) {
+                                toastr.success(res.Message);
+                                LoadOldStudentExamData();
+                            } else {
+                                toastr.error((res && res.Message) ? res.Message : "Failed to delete record.");
+                            }
+                        },
+                        error: function () {
+                            toastr.error("Server error while deleting.");
+                        }
+                    });
+                }
+            });
+        }
+    </script>
+}

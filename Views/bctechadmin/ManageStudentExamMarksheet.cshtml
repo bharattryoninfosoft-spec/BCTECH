@@ -1,0 +1,543 @@
+@{
+    ViewBag.Title = "Manage Student Exam & Marksheet";
+    Layout = "~/Views/bctechadmin/LayoutAdmin.cshtml";
+}
+
+<div class="card bg-white border border-white rounded-10 shadow-sm mb-3">
+    <div class="card-header bg-transparent border-bottom py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div class="d-flex align-items-center gap-2">
+            <i class="ri-file-edit-line text-primary fs-18"></i>
+            <h6 class="mb-0 fw-bold text-dark">Manage Student Exam &amp; Marksheet</h6>
+        </div>
+    </div>
+
+    <div class="card-body p-3">
+        <!-- Search Student Box -->
+        <div class="p-3 bg-light rounded-3 border mb-3">
+            <div class="row g-2 align-items-end">
+                <div class="col-lg-6 col-md-8 col-12">
+                    <label class="form-label fs-12 fw-semibold text-secondary mb-1">
+                        Search Student (Enrollment No / Full Name / Mobile No) <span class="text-danger">*</span>
+                    </label>
+                    <input type="text" id="txtSearchStudent" class="form-control form-control-sm" style="height: 38px;" placeholder="e.g. BCT00001 or Bachhao Pankaj Bharat or 8160233235" />
+                </div>
+                <div class="col-auto">
+                    <button type="button" class="btn btn-primary text-white fw-semibold px-3 d-inline-flex align-items-center" style="height: 38px;" onclick="SearchStudents()">
+                        <i class="ri-search-line me-1"></i> Search
+                    </button>
+                </div>
+                <div class="col-auto">
+                    <button type="button" class="btn btn-outline-secondary fw-semibold px-3 d-inline-flex align-items-center" style="height: 38px;" onclick="ResetManagePage()">
+                        <i class="ri-refresh-line me-1"></i> Reset
+                    </button>
+                </div>
+            </div>
+
+            <!-- Multiple Matches Selector -->
+            <div id="divMatchList" class="mt-3" style="display:none;">
+                <div class="fw-semibold fs-12 text-secondary mb-2">Multiple students found. Click a student to load details:</div>
+                <div class="table-responsive border rounded bg-white" style="max-height: 220px; overflow-y: auto;">
+                    <table class="table table-sm table-hover align-middle mb-0" style="font-size: 13px;">
+                        <thead class="table-light sticky-top">
+                            <tr>
+                                <th>Enrollment No</th>
+                                <th>Student Full Name</th>
+                                <th>Mobile No</th>
+                                <th>Course</th>
+                                <th class="text-center">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tblMatchBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Student & Certificate Details -->
+        <div id="divStudentDetails" style="display:none;">
+            <div class="row g-3 mb-3 align-items-stretch">
+                <div class="col-lg-6">
+                    <div class="p-3 border rounded-3 h-100 bg-white">
+                        <div class="d-flex align-items-center justify-content-between mb-3 pb-2 border-bottom">
+                            <div class="d-flex align-items-center gap-2">
+                                <i class="ri-user-3-line text-primary fs-16"></i>
+                                <h6 class="mb-0 fw-bold text-dark fs-14">Student Details</h6>
+                            </div>
+                        </div>
+                        <div class="d-flex align-items-start gap-3">
+                            <div class="flex-shrink-0">
+                                <img id="imgStudentPhoto" alt="Student Photo"
+                                     class="rounded border bg-light"
+                                     style="width: 88px; height: 106px; object-fit: cover; display: none;" />
+                                <div id="divPhotoFallback"
+                                     class="rounded border bg-light align-items-center justify-content-center text-secondary"
+                                     style="width: 88px; height: 106px; display: flex;">
+                                    <i class="ri-user-3-line" style="font-size: 36px;"></i>
+                                </div>
+                            </div>
+                            <div class="flex-grow-1" style="font-size: 13px; min-width: 0;">
+                                <div class="row g-2">
+                                    <div class="col-sm-4 text-muted">Enrollment No</div>
+                                    <div class="col-sm-8 fw-bold text-primary" id="lblEnroll">-</div>
+
+                                    <div class="col-sm-4 text-muted">Full Name</div>
+                                    <div class="col-sm-8 fw-semibold text-dark text-break" id="lblFullName">-</div>
+
+                                    <div class="col-sm-4 text-muted">Mobile No</div>
+                                    <div class="col-sm-8 text-dark" id="lblMobile">-</div>
+
+                                    <div class="col-sm-4 text-muted">Branch</div>
+                                    <div class="col-sm-8 text-dark text-break" id="lblBranch">-</div>
+
+                                    <div class="col-sm-4 text-muted">Course</div>
+                                    <div class="col-sm-8 fw-semibold text-dark text-break" id="lblStudentCourse">-</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-lg-6">
+                    <div class="p-3 border rounded-3 h-100 bg-white d-flex flex-column">
+                        <div class="d-flex align-items-center justify-content-between mb-3 pb-2 border-bottom">
+                            <div class="d-flex align-items-center gap-2">
+                                <i class="ri-award-line text-success fs-16"></i>
+                                <h6 class="mb-0 fw-bold text-dark fs-14">StudentCertificate Summary</h6>
+                            </div>
+                            <span id="lblCertStatus" class="badge bg-secondary-subtle text-secondary">-</span>
+                        </div>
+                        <div class="flex-grow-1 d-flex flex-column justify-content-between" style="font-size: 13px;">
+                            <div class="mb-3">
+                                <label for="ddlStudentCourse" class="text-muted d-block fs-12 mb-1">Course (Change Course)</label>
+                                <select id="ddlStudentCourse" class="form-select form-select-sm"></select>
+                            </div>
+                            <div class="row g-2">
+                                <div class="col-sm-3 col-6">
+                                    <div class="p-2 bg-light rounded border text-center h-100">
+                                        <span class="text-muted d-block fs-11 mb-1">Theory Marks</span>
+                                        <strong class="text-dark" id="lblCertTheory">-</strong>
+                                    </div>
+                                </div>
+                                <div class="col-sm-3 col-6">
+                                    <div class="p-2 bg-light rounded border text-center h-100">
+                                        <span class="text-muted d-block fs-11 mb-1">Practical Marks</span>
+                                        <strong class="text-dark" id="lblCertPractical">-</strong>
+                                    </div>
+                                </div>
+                                <div class="col-sm-3 col-6">
+                                    <div class="p-2 bg-light rounded border text-center h-100">
+                                        <span class="text-muted d-block fs-11 mb-1">Total / Obt</span>
+                                        <strong class="text-primary" id="lblCertTotal">-</strong>
+                                    </div>
+                                </div>
+                                <div class="col-sm-3 col-6">
+                                    <div class="p-2 bg-light rounded border text-center h-100">
+                                        <span class="text-muted d-block fs-11 mb-1">Percentage / Grade</span>
+                                        <strong class="text-success" id="lblCertPctGrade">-</strong>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Course-Wise StudentMarksheet Table -->
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                <div class="d-flex align-items-center gap-2">
+                    <h6 class="mb-0 fw-bold text-dark fs-14">StudentMarksheet Course Details</h6>
+                    <span class="badge bg-danger-subtle text-danger fs-12 fw-semibold" id="lblRemoveCount">Selected to Remove : 0</span>
+                </div>
+                <button type="button" id="btnSaveChanges" class="btn btn-success text-white fw-semibold px-4 d-inline-flex align-items-center" style="height: 38px;" onclick="SaveChanges()">
+                    <i class="ri-save-line me-1"></i> Save Changes
+                </button>
+            </div>
+
+            <div class="table-responsive border rounded">
+                <table id="tblMarksheetManage" class="table table-hover table-bordered align-middle mb-0" style="table-layout: auto; width: 100%; font-size: 13px;">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="text-center text-nowrap" style="width: 75px;">
+                                <input type="checkbox" class="form-check-input me-1" id="chkRemoveAll" /> Remove
+                            </th>
+                            <th class="text-center" style="width: 45px;">#</th>
+                            <th>Course Title</th>
+                            <th class="text-nowrap">Exam Date</th>
+                            <th class="text-center text-nowrap" style="width: 115px;">Total Practical</th>
+                            <th class="text-center text-nowrap" style="width: 115px;">Obt Practical</th>
+                            <th class="text-center text-nowrap" style="width: 115px;">Total Theory</th>
+                            <th class="text-center text-nowrap" style="width: 115px;">Obt Theory</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tblMarksheetBody">
+                        <tr><td colspan="8" class="text-center text-muted py-4">No marksheet records found.</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        var currentStudentId = 0;
+        var originalCourseId = 0;
+        var allRelatedCourses = [];
+
+        $(document).ready(function () {
+            $("#imgStudentPhoto").on("error", function () {
+                var $img = $(this);
+                var raw = $img.data("rawPhoto") || "";
+                if (!$img.data("triedRemote") && raw && raw.indexOf("http") !== 0) {
+                    $img.data("triedRemote", true);
+                    var cleanPath = raw.charAt(0) === "/" ? raw : "/" + raw;
+                    $img.attr("src", "https://bctech.org.in" + cleanPath);
+                    return;
+                }
+                $img.hide();
+                $("#divPhotoFallback").css("display", "flex");
+            });
+
+            $("#txtSearchStudent").on("keydown", function (e) {
+                if (e.key === "Enter") {
+                    e.preventDefault();
+                    SearchStudents();
+                }
+            });
+
+            $("#chkRemoveAll").on("change", function () {
+                var checked = $(this).is(":checked");
+                $(".chk-remove-course").prop("checked", checked).trigger("change");
+            });
+
+            $(document).on("change", ".chk-remove-course", function () {
+                var row = $(this).closest("tr");
+                var isChecked = $(this).is(":checked");
+                row.toggleClass("table-danger", isChecked);
+
+                var total = $(".chk-remove-course").length;
+                var removed = $(".chk-remove-course:checked").length;
+                $("#chkRemoveAll").prop("checked", total > 0 && total === removed);
+                $("#lblRemoveCount").text("Selected to Remove : " + removed);
+                updateCertSummaryPreview();
+                updateCourseDropdownForRemaining();
+            });
+        });
+
+        function updateCourseDropdownForRemaining() {
+            var remainingCourseIds = [];
+            var removedCount = $(".chk-remove-course:checked").length;
+
+            $("#tblMarksheetBody tr[data-mark-id]").each(function () {
+                if ($(this).find(".chk-remove-course").is(":checked")) return;
+                var cid = parseInt($(this).data("course-id"), 10) || 0;
+                if (cid > 0 && remainingCourseIds.indexOf(cid) === -1) {
+                    remainingCourseIds.push(cid);
+                }
+            });
+
+            var prevVal = parseInt($("#ddlStudentCourse").val(), 10) || originalCourseId || 0;
+            var filtered = [];
+
+            $.each(allRelatedCourses, function (i, c) {
+                if (removedCount === 0 && c.CourseID === originalCourseId) {
+                    filtered.push(c);
+                    return;
+                }
+                if (remainingCourseIds.length > 0) {
+                    var subs = c.SubCourseIds || [c.CourseID];
+                    var hasAny = false;
+                    for (var j = 0; j < remainingCourseIds.length; j++) {
+                        if (subs.indexOf(remainingCourseIds[j]) !== -1) {
+                            hasAny = true;
+                            break;
+                        }
+                    }
+                    if (hasAny) {
+                        filtered.push(c);
+                    }
+                }
+            });
+
+            var html = "<option value='0'>-- Select Course --</option>";
+            var prevStillValid = false;
+            $.each(filtered, function (i, c) {
+                if (c.CourseID === prevVal) prevStillValid = true;
+                html += "<option value='" + c.CourseID + "'>" + c.CourseTitle + "</option>";
+            });
+            $("#ddlStudentCourse").html(html);
+            if (prevStillValid) {
+                $("#ddlStudentCourse").val(prevVal);
+            } else if (filtered.length === 1) {
+                $("#ddlStudentCourse").val(filtered[0].CourseID);
+            } else {
+                $("#ddlStudentCourse").val(0);
+            }
+        }
+
+        function calcGrade(pct) {
+            if (pct >= 90 && pct <= 100) return "A++";
+            if (pct >= 80 && pct < 90) return "A+";
+            if (pct >= 70 && pct < 80) return "A";
+            if (pct >= 60 && pct < 70) return "B+";
+            if (pct >= 50 && pct < 60) return "B";
+            return "C";
+        }
+
+        function updateCertSummaryPreview() {
+            var $rows = $("#tblMarksheetBody tr[data-mark-id]");
+            if ($rows.length === 0) return;
+
+            var totTh = 0, obtTh = 0, totPr = 0, obtPr = 0;
+            $rows.each(function () {
+                if ($(this).find(".chk-remove-course").is(":checked")) return;
+                totPr += parseInt($(this).data("tot-prac"), 10) || 0;
+                obtPr += parseInt($(this).data("obt-prac"), 10) || 0;
+                totTh += parseInt($(this).data("tot-theory"), 10) || 0;
+                obtTh += parseInt($(this).data("obt-theory"), 10) || 0;
+            });
+
+            var totAll = totPr + totTh;
+            var obtAll = obtPr + obtTh;
+            var pct = totAll > 0 ? Math.min(((obtAll * 100) / totAll), 100) : 0;
+            var pctText = pct.toFixed(2).replace(/\.00$/, "");
+            var grade = calcGrade(pct);
+
+            $("#lblCertTheory").text(totTh + " / " + obtTh);
+            $("#lblCertPractical").text(totPr + " / " + obtPr);
+            $("#lblCertTotal").text(totAll + " / " + obtAll);
+            $("#lblCertPctGrade").text(pctText + "% (" + grade + ")");
+        }
+
+        function ResetManagePage() {
+            currentStudentId = 0;
+            originalCourseId = 0;
+            $("#txtSearchStudent").val("");
+            $("#divMatchList").hide();
+            $("#tblMatchBody").empty();
+            $("#divStudentDetails").hide();
+            $("#tblMarksheetBody").empty();
+            $("#ddlStudentCourse").empty();
+            $("#imgStudentPhoto").hide().attr("src", "");
+            $("#divPhotoFallback").css("display", "flex");
+        }
+
+        function SearchStudents() {
+            var q = $.trim($("#txtSearchStudent").val());
+            if (!q) {
+                toastr.warning("Please enter Enrollment No, Student Name, or Mobile No.");
+                $("#txtSearchStudent").focus();
+                return;
+            }
+
+            $.ajax({
+                type: "GET",
+                url: "/bctechadmin/SearchStudentForExamMarksheet",
+                data: { query: q },
+                dataType: "json",
+                success: function (res) {
+                    var list = (res && res.Data) ? res.Data : [];
+                    if (list.length === 0) {
+                        $("#divMatchList").hide();
+                        $("#divStudentDetails").hide();
+                        toastr.warning("No student found matching '" + q + "'.");
+                        return;
+                    }
+
+                    if (list.length === 1) {
+                        $("#divMatchList").hide();
+                        LoadStudentDetails(list[0].StudentID);
+                        return;
+                    }
+
+                    var html = "";
+                    $.each(list, function (i, s) {
+                        html += "<tr>";
+                        html += "<td class='text-nowrap fw-semibold text-primary'>" + (s.StudentStringEnrollmentNo || "-") + "</td>";
+                        html += "<td>" + (s.StudentFullName || "-") + "</td>";
+                        html += "<td class='text-nowrap'>" + (s.StudentMobileNo || "-") + "</td>";
+                        html += "<td>" + (s.CourseTitle || "-") + "</td>";
+                        html += "<td class='text-center'><button type='button' class='btn btn-sm btn-primary text-white px-2' onclick='LoadStudentDetails(" + s.StudentID + ")'>Select</button></td>";
+                        html += "</tr>";
+                    });
+                    $("#tblMatchBody").html(html);
+                    $("#divMatchList").show();
+                },
+                error: function () {
+                    toastr.error("Failed to search students.");
+                }
+            });
+        }
+
+        function LoadStudentDetails(studentId) {
+            currentStudentId = studentId;
+            $("#divMatchList").hide();
+
+            $.ajax({
+                type: "GET",
+                url: "/bctechadmin/GetStudentExamMarksheetManageDetails",
+                data: { studentId: studentId },
+                dataType: "json",
+                success: function (res) {
+                    if (!res || !res.IsSuccess || !res.Student) {
+                        toastr.error((res && res.Message) ? res.Message : "Failed to load student details.");
+                        return;
+                    }
+
+                    var st = res.Student;
+                    var cert = res.Certificate;
+                    originalCourseId = (cert && cert.CourseID) ? cert.CourseID : (st.CourseID || 0);
+                    allRelatedCourses = res.Courses || [];
+
+                    $("#lblEnroll").text(st.StudentStringEnrollmentNo || "-");
+                    $("#lblFullName").text(st.StudentFullName || "-");
+                    $("#lblMobile").text(st.StudentMobileNo || "-");
+                    $("#lblBranch").text(st.BranchName || "-");
+                    $("#lblStudentCourse").text(st.CourseTitle || "-");
+
+                    if (st.StudentPhoto) {
+                        $("#divPhotoFallback").hide();
+                        $("#imgStudentPhoto").data("triedRemote", false).data("rawPhoto", st.StudentPhoto).attr("src", st.StudentPhoto).show();
+                    } else {
+                        $("#imgStudentPhoto").hide().attr("src", "");
+                        $("#divPhotoFallback").css("display", "flex");
+                    }
+
+                    if (cert) {
+                        $("#lblCertTheory").text(cert.TotalTheoryMarks + " / " + cert.TotalTheoryObtainMarks);
+                        $("#lblCertPractical").text(cert.TotalPracticalMarks + " / " + cert.TotalPracticalObtainMarks);
+                        $("#lblCertTotal").text(cert.TotalMarks + " / " + cert.TotalObtainMarks);
+                        var certPct = Math.min(parseFloat(cert.Percentage) || 0, 100);
+                        $("#lblCertPctGrade").text(certPct + "% (" + (cert.Grade || "-") + ")");
+                        if (cert.IsCertificate === 1) {
+                            $("#lblCertStatus").attr("class", "badge bg-success-subtle text-success fw-semibold").text("Certificate Ready");
+                        } else {
+                            $("#lblCertStatus").attr("class", "badge bg-warning-subtle text-warning fw-semibold").text("Pending");
+                        }
+                    } else {
+                        $("#lblCertTheory, #lblCertPractical, #lblCertTotal, #lblCertPctGrade").text("-");
+                        $("#lblCertStatus").attr("class", "badge bg-secondary-subtle text-secondary").text("No Certificate");
+                    }
+
+                    var rows = res.Marksheets || [];
+                    $("#chkRemoveAll").prop("checked", false);
+                    $("#lblRemoveCount").text("Selected to Remove : 0");
+
+                    if (rows.length === 0) {
+                        $("#tblMarksheetBody").html("<tr><td colspan='8' class='text-center text-muted py-4'>No StudentMarksheet records found for this student.</td></tr>");
+                    } else {
+                        var html = "";
+                        $.each(rows, function (i, r) {
+                            html += "<tr data-mark-id='" + r.StudentMarksheetID + "' data-course-id='" + r.CourseID + "' data-tot-prac='" + r.TotalPracticalExamMark + "' data-obt-prac='" + r.PracticalExamMark + "' data-tot-theory='" + r.TotalTheoryExamMark + "' data-obt-theory='" + r.TheoryExamMark + "'>";
+                            html += "<td class='text-center'><input type='checkbox' class='form-check-input chk-remove-course' value='" + r.StudentMarksheetID + "' /></td>";
+                            html += "<td class='text-center'>" + (i + 1) + "</td>";
+                            html += "<td class='fw-semibold text-dark' style='white-space: normal; min-width: 200px;'>" + (r.CourseTitle || "-") + "</td>";
+                            html += "<td class='text-nowrap'>" + (r.ExamScheduleDate || "-") + "</td>";
+                            html += "<td class='text-center'>" + r.TotalPracticalExamMark + "</td>";
+                            html += "<td class='text-center fw-semibold text-primary'>" + r.PracticalExamMark + "</td>";
+                            html += "<td class='text-center'>" + r.TotalTheoryExamMark + "</td>";
+                            html += "<td class='text-center fw-semibold text-primary'>" + r.TheoryExamMark + "</td>";
+                            html += "</tr>";
+                        });
+                        $("#tblMarksheetBody").html(html);
+                    }
+
+                    $("#divStudentDetails").show();
+                    updateCourseDropdownForRemaining();
+                    $("#ddlStudentCourse").val(originalCourseId > 0 ? originalCourseId : 0);
+                },
+                error: function () {
+                    toastr.error("Error loading student details.");
+                }
+            });
+        }
+
+        function SaveChanges() {
+            if (currentStudentId <= 0) {
+                toastr.warning("Please search and select a student first.");
+                return;
+            }
+
+            var selectedCourseId = parseInt($("#ddlStudentCourse").val(), 10) || 0;
+            var selectedCourseText = $("#ddlStudentCourse option:selected").text();
+            var removeIds = [];
+            var removeNames = [];
+
+            $("#tblMarksheetBody tr[data-mark-id]").each(function () {
+                var markId = parseInt($(this).data("mark-id"), 10);
+                if ($(this).find(".chk-remove-course").is(":checked")) {
+                    removeIds.push(markId);
+                    removeNames.push($(this).find("td:eq(2)").text());
+                }
+            });
+
+            var courseChanged = selectedCourseId > 0 && selectedCourseId !== originalCourseId;
+            if (removeIds.length === 0 && !courseChanged) {
+                Swal.fire({ icon: "warning", title: "No Changes", text: "Please select at least one course to remove or change the Course." });
+                return;
+            }
+
+            var msgParts = [];
+            if (removeIds.length > 0) {
+                msgParts.push("<b>Courses to Remove (" + removeIds.length + "):</b> " + removeNames.join(", ") + "<br/><small class='text-muted'>Selected course records and their exam details will be permanently removed, and the overall result will be recalculated.</small>");
+            }
+            if (courseChanged) {
+                msgParts.push("<b>New Course:</b> " + selectedCourseText);
+            }
+
+            Swal.fire({
+                title: "Confirm Save Changes?",
+                html: msgParts.join("<br/><br/>"),
+                icon: "warning",
+                showCancelButton: true,
+                confirmButtonColor: "#198754",
+                cancelButtonColor: "#6c757d",
+                confirmButtonText: "OK, Save",
+                cancelButtonText: "Cancel"
+            }).then(function (result) {
+                if (!result.isConfirmed) return;
+
+                var $btn = $("#btnSaveChanges");
+                var origHtml = $btn.html();
+
+                $.ajax({
+                    type: "POST",
+                    url: "/bctechadmin/SaveStudentExamMarksheet",
+                    contentType: "application/json; charset=utf-8",
+                    data: JSON.stringify({
+                        StudentID: currentStudentId,
+                        CourseID: courseChanged ? selectedCourseId : 0,
+                        RemoveMarksheetIds: removeIds,
+                        Marksheets: []
+                    }),
+                    dataType: "json",
+                    beforeSend: function () {
+                        $btn.prop("disabled", true).html("<span class='spinner-border spinner-border-sm me-1'></span> Saving...");
+                    },
+                    success: function (res) {
+                        if (res && res.IsSuccess) {
+                            Swal.fire({
+                                icon: "success",
+                                title: "Saved!",
+                                text: "Student course and marksheet details have been updated successfully."
+                            }).then(function () {
+                                LoadStudentDetails(currentStudentId);
+                            });
+                        } else {
+                            Swal.fire({
+                                icon: "error",
+                                title: "Error",
+                                text: (res && res.Message) ? res.Message : "Failed to save changes."
+                            });
+                        }
+                    },
+                    error: function () {
+                        Swal.fire({ icon: "error", title: "Error", text: "Error saving changes." });
+                    },
+                    complete: function () {
+                        $btn.prop("disabled", false).html(origHtml);
+                    }
+                });
+            });
+        }
+    </script>
+}

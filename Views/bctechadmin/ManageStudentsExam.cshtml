@@ -125,12 +125,7 @@
                     <span class="detail-label">Theory Exam</span>
                     <span class="detail-value">:@(string.IsNullOrEmpty(item.Theory_Exam_Time) ? "-" : item.Theory_Exam_Time)</span>
                 </div>
-            </div>
-
-            <!-- Secure Code -->
-            <div class="text-center my-2 py-2" style="background-color: #f8fafc; border-radius: 8px;">
-                <span class="secure-code-box">Secure Code: @(item.SecureCodeNo > 0 ? item.SecureCodeNo.ToString() : "-")</span>
-            </div>
+            </div>        
 
             <!-- Action Button -->
             <div class="text-center mt-3">

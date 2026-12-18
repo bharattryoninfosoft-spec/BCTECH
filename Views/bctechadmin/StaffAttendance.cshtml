@@ -1,0 +1,261 @@
+@{
+    ViewBag.Title = "Staff Attendance";
+    Layout = "~/Views/bctechadmin/LayoutAdmin.cshtml";
+}
+
+<div class="card bg-white border border-white rounded-10 mb-3">
+    <div class="card-body p-3">
+        <div class="row g-2 align-items-end mb-3">
+            <div class="col-lg-3 col-md-4">
+                <label class="form-label fs-12 fw-medium text-secondary mb-1">Search</label>
+                <input type="text" id="txtSearch" class="form-control form-control-sm" placeholder="Search Staff, Course, Topic..." />
+            </div>
+            <div class="col-lg-2 col-md-4 col-6">
+                <label class="form-label fs-12 fw-medium text-secondary mb-1">From Date</label>
+                <input type="date" id="txtFromDate" class="form-control form-control-sm" />
+            </div>
+            <div class="col-lg-2 col-md-4 col-6">
+                <label class="form-label fs-12 fw-medium text-secondary mb-1">To Date</label>
+                <input type="date" id="txtToDate" class="form-control form-control-sm" />
+            </div>
+            <div class="col-lg-5 col-md-12 d-flex flex-wrap gap-2 justify-content-lg-end">
+                <button type="button" class="btn btn-primary btn-sm text-white px-3 text-nowrap" onclick="GetAttendanceList(1)">
+                    <i class="ri-search-line me-1"></i> Search
+                </button>
+                <button type="button" class="btn btn-outline-secondary btn-sm px-3 text-nowrap" onclick="ResetFilters()">
+                    <i class="ri-refresh-line me-1"></i> Reset
+                </button>
+                <a href="/bctechadmin/CreateStaffAttendance" class="btn btn-primary btn-sm text-white fw-semibold px-3 text-nowrap">
+                    <i class="ri-add-line me-1"></i> Mark Attendance
+                </a>
+            </div>
+        </div>
+
+        <input type="hidden" id="hfPageNumber" value="1" />
+        <input type="hidden" id="hfPageSize" value="10" />
+
+        <div class="table-responsive">
+            <table class="table table-hover align-middle border-bottom mb-0" style="table-layout: auto; width: 100%;">
+                <thead class="table-light">
+                    <tr>
+                        <th class="text-center text-nowrap" style="width: 40px;">#</th>
+                        <th class="text-center text-nowrap" style="width: 155px;">Actions</th>
+                        <th class="text-nowrap">Date</th>
+                        <th class="text-nowrap">Staff</th>
+                        <th class="text-nowrap">Course</th>
+                        <th class="text-nowrap">Topic Covered</th>
+                        <th class="text-center text-nowrap" style="width: 60px;">Total</th>
+                        <th class="text-center text-nowrap" style="width: 65px;">Present</th>
+                        <th class="text-center text-nowrap" style="width: 65px;">Absent</th>
+                        <th class="text-center text-nowrap" style="width: 85px;">Status</th>
+                    </tr>
+                </thead>
+                <tbody id="tblAttendanceBody">
+                    <tr>
+                        <td colspan="10" class="text-center py-4 text-muted">Loading...</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3">
+            <div class="text-secondary fs-13" id="lblShowing">Showing 0 to 0 of 0 entries</div>
+            <nav>
+                <ul class="pagination pagination-sm mb-0" id="pagination"></ul>
+            </nav>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        function GetTodayIsoDate() {
+            var now = new Date();
+            var y = now.getFullYear();
+            var m = String(now.getMonth() + 1).padStart(2, "0");
+            var d = String(now.getDate()).padStart(2, "0");
+            return y + "-" + m + "-" + d;
+        }
+
+        $(document).ready(function () {
+            var today = GetTodayIsoDate();
+            $("#txtFromDate").val(today);
+            $("#txtToDate").val(today);
+            GetAttendanceList(1);
+
+            var searchTimer = null;
+            $("#txtSearch").on("keyup", function () {
+                clearTimeout(searchTimer);
+                searchTimer = setTimeout(function () {
+                    GetAttendanceList(1);
+                }, 400);
+            });
+        });
+
+        function FinalizeAttendance(attendanceId) {
+            Swal.fire({
+                title: "Finalize Attendance?",
+                text: "Once finalized, this attendance record cannot be edited.",
+                icon: "question",
+                showCancelButton: true,
+                confirmButtonColor: "#198754",
+                confirmButtonText: "Yes, Finalize!"
+            }).then(function (result) {
+                if (result.isConfirmed) {
+                    $.ajax({
+                        type: "POST",
+                        url: "/bctechadmin/FinalizeStaffAttendance",
+                        data: { attendanceID: attendanceId },
+                        dataType: "json",
+                        success: function (res) {
+                            if (res && res.IsSuccess) {
+                                toastr.success(res.Message);
+                                GetAttendanceList(parseInt($("#hfPageNumber").val()) || 1);
+                            } else {
+                                toastr.error((res && res.Message) ? res.Message : "Failed to finalize attendance.");
+                            }
+                        },
+                        error: function () {
+                            toastr.error("Server error while finalizing.");
+                        }
+                    });
+                }
+            });
+        }
+
+        function DeleteAttendance(attendanceId) {
+            Swal.fire({
+                title: "Delete Attendance?",
+                text: "This will permanently delete this attendance record and all student entries.",
+                icon: "warning",
+                showCancelButton: true,
+                confirmButtonColor: "#d33",
+                confirmButtonText: "Yes, Delete!"
+            }).then(function (result) {
+                if (result.isConfirmed) {
+                    $.ajax({
+                        type: "POST",
+                        url: "/bctechadmin/DeleteStaffAttendance",
+                        data: { attendanceID: attendanceId },
+                        dataType: "json",
+                        success: function (res) {
+                            if (res && res.IsSuccess) {
+                                toastr.success(res.Message);
+                                GetAttendanceList(parseInt($("#hfPageNumber").val()) || 1);
+                            } else {
+                                toastr.error((res && res.Message) ? res.Message : "Failed to delete attendance.");
+                            }
+                        },
+                        error: function () {
+                            toastr.error("Server error while deleting.");
+                        }
+                    });
+                }
+            });
+        }
+
+        function ResetFilters() {
+            var today = GetTodayIsoDate();
+            $("#txtSearch").val("");
+            $("#txtFromDate").val(today);
+            $("#txtToDate").val(today);
+            GetAttendanceList(1);
+        }
+
+        function GetAttendanceList(pageNumber) {
+            $("#hfPageNumber").val(pageNumber);
+            var pageSize = parseInt($("#hfPageSize").val()) || 10;
+
+            $.ajax({
+                type: "GET",
+                url: "/bctechadmin/GetStaffAttendanceList",
+                data: {
+                    searchText: $("#txtSearch").val().trim(),
+                    fromDate: $("#txtFromDate").val(),
+                    toDate: $("#txtToDate").val(),
+                    pageNumber: pageNumber,
+                    pageSize: pageSize
+                },
+                dataType: "json",
+                beforeSend: function () {
+                    $("#tblAttendanceBody").html("<tr><td colspan='10' class='text-center py-4'><div class='spinner-border spinner-border-sm text-primary'></div></td></tr>");
+                },
+                success: function (res) {
+                    var data = (res && res.Data) ? res.Data : [];
+                    var totalRecords = (res && res.TotalRecords) ? res.TotalRecords : 0;
+
+                    if (data.length === 0) {
+                        $("#tblAttendanceBody").html("<tr><td colspan='10' class='text-center text-muted py-4'>No attendance records found.</td></tr>");
+                        $("#lblShowing").text("Showing 0 to 0 of 0 entries");
+                        $("#pagination").empty();
+                        return;
+                    }
+
+                    var html = "";
+                    var sr = (pageNumber - 1) * pageSize;
+                    $.each(data, function (i, item) {
+                        sr++;
+                        var statusBadge = item.IsFinalized
+                            ? "<span class='badge bg-success-subtle text-success'>Finalized</span>"
+                            : "<span class='badge bg-warning-subtle text-warning'>Draft</span>";
+
+                        html += "<tr>";
+                        html += "<td class='text-center fw-bold text-muted'>" + sr + "</td>";
+                        html += "<td class='text-center text-nowrap'>";
+                        if (item.IsFinalized) {
+                            html += "  <button type='button' class='btn btn-sm btn-outline-secondary p-1 px-2 me-1' disabled title='Finalized - Edit Disabled'><i class='ri-edit-box-line fs-14'></i></button>";
+                            html += "  <button type='button' class='btn btn-sm btn-success p-1 px-2 me-1' disabled title='Already Finalized'><i class='ri-check-double-line fs-14'></i></button>";
+                        } else {
+                            html += "  <a href='/bctechadmin/CreateStaffAttendance?id=" + item.AttendanceID + "' class='btn btn-sm btn-outline-primary p-1 px-2 me-1' title='Edit'><i class='ri-edit-box-line fs-14'></i></a>";
+                            html += "  <a href='javascript:void(0)' onclick='FinalizeAttendance(" + item.AttendanceID + ")' class='btn btn-sm btn-outline-success p-1 px-2 me-1' title='Finalize Attendance'><i class='ri-check-double-line fs-14'></i></a>";
+                        }
+                        html += "  <a href='/bctechadmin/StaffAttendancePdf?id=" + item.AttendanceID + "' target='_blank' class='btn btn-sm btn-outline-dark p-1 px-2 me-1' title='PDF / Print'><i class='ri-file-pdf-line fs-14'></i></a>";
+                        if (item.IsFinalized) {
+                            html += "  <button type='button' class='btn btn-sm btn-outline-secondary p-1 px-2' disabled title='Finalized - Delete Disabled'><i class='ri-delete-bin-line fs-14'></i></button>";
+                        } else {
+                            html += "  <a href='javascript:void(0)' onclick='DeleteAttendance(" + item.AttendanceID + ")' class='btn btn-sm btn-outline-danger p-1 px-2' title='Delete'><i class='ri-delete-bin-line fs-14'></i></a>";
+                        }
+                        html += "</td>";
+                        html += "<td class='text-nowrap fw-medium'>" + (item.AttendanceDate || "-") + "</td>";
+                        html += "<td class='fw-semibold text-dark' style='white-space: normal; min-width: 170px;'>" + (item.StaffName || "-") + "</td>";
+                        html += "<td style='white-space: normal; min-width: 120px;'>" + (item.CourseTitle || "-") + "</td>";
+                        html += "<td style='white-space: normal; min-width: 140px;'>" + (item.TopicCovered || "-") + "</td>";
+                        html += "<td class='text-center'><span class='badge bg-primary-subtle text-primary'>" + item.TotalStudents + "</span></td>";
+                        html += "<td class='text-center'><span class='badge bg-success-subtle text-success'>" + item.PresentCount + "</span></td>";
+                        html += "<td class='text-center'><span class='badge bg-danger-subtle text-danger'>" + item.AbsentCount + "</span></td>";
+                        html += "<td class='text-center'>" + statusBadge + "</td>";
+                        html += "</tr>";
+                    });
+
+                    $("#tblAttendanceBody").html(html);
+                    RenderPagination(totalRecords, pageNumber, pageSize);
+                },
+                error: function () {
+                    $("#tblAttendanceBody").html("<tr><td colspan='10' class='text-center text-danger py-4'>Failed to load attendance list.</td></tr>");
+                }
+            });
+        }
+
+        function RenderPagination(totalRecords, currentPage, pageSize) {
+            var totalPages = Math.ceil(totalRecords / pageSize);
+            var start = totalRecords === 0 ? 0 : ((currentPage - 1) * pageSize) + 1;
+            var end = Math.min(currentPage * pageSize, totalRecords);
+            $("#lblShowing").text("Showing " + start + " to " + end + " of " + totalRecords + " entries");
+
+            if (totalPages <= 1) {
+                $("#pagination").empty();
+                return;
+            }
+
+            var html = "<li class='page-item " + (currentPage === 1 ? "disabled" : "") + "'>";
+            html += "<a class='page-link' href='javascript:void(0)' onclick='GetAttendanceList(" + (currentPage - 1) + ")'>Previous</a></li>";
+            for (var i = 1; i <= totalPages; i++) {
+                html += "<li class='page-item " + (i === currentPage ? "active" : "") + "'>";
+                html += "<a class='page-link' href='javascript:void(0)' onclick='GetAttendanceList(" + i + ")'>" + i + "</a></li>";
+            }
+            html += "<li class='page-item " + (currentPage === totalPages ? "disabled" : "") + "'>";
+            html += "<a class='page-link' href='javascript:void(0)' onclick='GetAttendanceList(" + (currentPage + 1) + ")'>Next</a></li>";
+            $("#pagination").html(html);
+        }
+    </script>
+}

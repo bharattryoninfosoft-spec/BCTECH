@@ -348,8 +348,12 @@
             {  "MaterialCategoryMaster", "MaterialMaster", "UnitMaster","StockMaster", "PurchaseMaster", "SupplierPartyMaster" }.Contains(action);
             bool isStudent = new[]
             {  "StudentEnquiryMaster", "CreateStudentEnquiry", "StudentEnquiryFollowUp", "StudentAdmissionMaster", "CreateStudentAdmission", "StudentList", "StudentFollowUp", "StudentFeeReceipt" }.Contains(action);
+            bool isStaff = new[]
+            {  "StudentToStaffAssignView", "StaffAttendance", "CreateStaffAttendance" }.Contains(action);
             bool isStudentExam = new[]
-            {  "CoursequestionView", "QuestionBank", "ScheduleExam", "ScheduleExamAdd", "ViewHallTicketExam", "HallTicketGenerate", "ReExamHallTicketGenerate", "PrintHallTicket", "ManageExamResult", "StudentExamination" }.Contains(action);
+            {  "CoursequestionView", "QuestionBank", "ScheduleExam", "ScheduleExamAdd", "ViewHallTicketExam", "HallTicketGenerate", "ReExamHallTicketGenerate", "PrintHallTicket", "ManageExamResult", "ManageStudentsExam", "StudentExamination", "StudentExamResultView", "StudentExamResult", "StudentExamResultEntry", "StudentExamResultPrint", "OldStudentExamMarksView", "ManageStudentExamMarksheet", "StudentExamResultDisplay" }.Contains(action);
+            bool isMarksheetCert = new[]
+            {  "StudentMarkSheetCertificateView", "StudentMarksheetAdd", "StudentCertificateAdd" }.Contains(action);
             bool isLibrary = new[]
             {  "BookCategory", "BookSource", "BookMaster", "CreateBookMaster"}.Contains(action);
             bool isEvent = new[]
@@ -426,7 +430,6 @@
                                      new { @class = "menu-link" })
                         </li>
                     </ul>
-
                 </li>
 
                 <!-- ================= UTILITY ================= -->
@@ -440,12 +443,7 @@
                     <ul class="menu-sub">
 
                         <li class="menu-item @(action == "OrganizationMaster" ? "active" : "")">
-                            @Html.ActionLink(
-                                     "Organization",
-                                     "OrganizationMaster",
-                                     "bctechadmin",
-                                     null,
-                                     new { @class = "menu-link" })
+                            @Html.ActionLink("Organization","OrganizationMaster","bctechadmin",null,new { @class = "menu-link" })
                         </li>
 
                         <li class="menu-item @(action == "BranchMaster" ? "active" : "")">
@@ -687,6 +685,38 @@
 
                 </li>
 
+                <!-- ================= STAFF ================= -->
+                <li class="menu-item @(isStaff ? "open" : "")">
+
+                    <a href="javascript:void(0);" class="menu-link menu-toggle @(isStaff ? "active" : "")">
+                        <span class="material-symbols-outlined menu-icon">groups</span>
+                        <span class="title">Staff</span>
+                    </a>
+
+                    <ul class="menu-sub">
+
+                        <li class="menu-item @(action == "StudentToStaffAssignView" ? "active" : "")">
+                            @Html.ActionLink(
+                                "Staff & Student Transfer",
+                                "StudentToStaffAssignView",
+                                "bctechadmin",
+                                null,
+                                new { @class = "menu-link" })
+                        </li>
+
+                        <li class="menu-item @(action == "StaffAttendance" || action == "CreateStaffAttendance" ? "active" : "")">
+                            @Html.ActionLink(
+                                "Attendance",
+                                "StaffAttendance",
+                                "bctechadmin",
+                                null,
+                                new { @class = "menu-link" })
+                        </li>
+
+                    </ul>
+
+                </li>
+
                 <!-- ================= Student Exam ================= -->
                 <li class="menu-item @(isStudentExam ? "open" : "")">
 
@@ -733,8 +763,52 @@
                                 new { @class = "menu-link" })
                         </li>
 
+                        <li class="menu-item @(action == "StudentExamResultView" || action == "StudentExamResult" || action == "StudentExamResultEntry" || action == "StudentExamResultPrint" ? "active" : "")">
+                            @Html.ActionLink(
+                                "Student Exam Result",
+                                "StudentExamResultView",
+                                "bctechadmin",
+                                null,
+                                new { @class = "menu-link" })
+                        </li>
+
+                        <li class="menu-item @(action == "OldStudentExamMarksView" ? "active" : "")">
+                            @Html.ActionLink(
+                                "Old Student Exam Marks",
+                                "OldStudentExamMarksView",
+                                "bctechadmin",
+                                null,
+                                new { @class = "menu-link" })
+                        </li>
+
+                        <li class="menu-item @(action == "ManageStudentExamMarksheet" ? "active" : "")">
+                            @Html.ActionLink(
+                                "Manage Exam & Marksheet",
+                                "ManageStudentExamMarksheet",
+                                "bctechadmin",
+                                null,
+                                new { @class = "menu-link" })
+                        </li>
+
+                        <li class="menu-item @(action == "StudentExamResultDisplay" ? "active" : "")">
+                            @Html.ActionLink(
+                                "Students Marks View",
+                                "StudentExamResultDisplay",
+                                "bctechadmin",
+                                null,
+                                new { @class = "menu-link" })
+                        </li>
+
                     </ul>
 
+                </li>
+
+                <!-- ================= Marksheet & Certificate ================= -->
+                <li class="menu-item @(isMarksheetCert ? "open" : "")">
+                    <a href="@Url.Action("StudentMarkSheetCertificateView", "bctechadmin")" class="menu-link @(isMarksheetCert ? "active" : "")">
+                        <span class="material-symbols-outlined menu-icon">workspace_premium</span>
+                        <span class="title">Marksheet &amp; Certificate</span>
+                    </a>
                 </li>
 
                 <!-- ================= Library ================= -->

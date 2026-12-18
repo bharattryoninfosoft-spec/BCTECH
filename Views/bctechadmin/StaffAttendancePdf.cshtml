@@ -1,0 +1,237 @@
+@using BCTECHERP.Models
+@{
+    Layout = null;
+    bool isFinalized = ViewBag.IsFinalized == true;
+    var details = ViewBag.Details as List<StaffAttendancePrintRow> ?? new List<StaffAttendancePrintRow>();
+}
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Attendance Sheet - @ViewBag.AttendanceDate</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" />
+    <style>
+        body {
+            background: #f4f6f9;
+            font-family: 'Segoe UI', Arial, sans-serif;
+            font-size: 13px;
+            color: #1f2937;
+        }
+        .sheet-container {
+            max-width: 900px;
+            margin: 20px auto;
+            background: #fff;
+            padding: 28px 32px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+        }
+        .header-box {
+            border-bottom: 2px solid #0d6efd;
+            padding-bottom: 12px;
+            margin-bottom: 16px;
+        }
+        .meta-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 8px 24px;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 6px;
+            padding: 12px 16px;
+            margin-bottom: 16px;
+        }
+        .meta-label {
+            font-weight: 600;
+            color: #475569;
+            min-width: 115px;
+            display: inline-block;
+        }
+        .chk-box {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 16px;
+            height: 16px;
+            border: 1.5px solid #64748b;
+            border-radius: 3px;
+            margin-right: 5px;
+            vertical-align: middle;
+            font-size: 11px;
+            font-weight: 700;
+            line-height: 1;
+        }
+        .chk-box.checked {
+            background-color: #0d6efd;
+            border-color: #0d6efd;
+            color: #fff;
+        }
+        .att-table th {
+            background-color: #f1f5f9 !important;
+            color: #0f172a;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+        .att-table td, .att-table th {
+            vertical-align: middle;
+            padding: 8px 10px;
+        }
+        .status-opt {
+            white-space: nowrap;
+            display: inline-flex;
+            align-items: center;
+        }
+        @@media print {
+            body {
+                background: #fff;
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
+            .sheet-container {
+                margin: 0;
+                padding: 10px;
+                box-shadow: none;
+                max-width: 100%;
+            }
+            .no-print {
+                display: none !important;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="sheet-container">
+        <div class="d-flex justify-content-end gap-2 mb-3 no-print">
+            <button type="button" class="btn btn-primary btn-sm px-3 fw-semibold" onclick="window.print()">
+                Print / Save PDF
+            </button>
+            <button type="button" class="btn btn-outline-secondary btn-sm px-3" onclick="window.close()">
+                Close
+            </button>
+        </div>
+
+        <div class="header-box d-flex justify-content-between align-items-center">
+            <div>
+                <h4 class="mb-0 fw-bold text-dark">@ViewBag.BranchName</h4>
+                <div class="text-secondary fw-semibold">Student Attendance Sheet</div>
+            </div>
+            <div class="text-end">
+                @if (isFinalized)
+                {
+                    <span class="badge bg-success fs-12 px-3 py-2">Finalized</span>
+                }
+                else
+                {
+                    <span class="badge bg-warning text-dark fs-12 px-3 py-2">Draft (Blank Sheet)</span>
+                }
+            </div>
+        </div>
+
+        <div class="meta-grid">
+            <div><span class="meta-label">Staff Name:</span> <strong>@ViewBag.StaffName</strong></div>
+            <div><span class="meta-label">Attendance Date:</span> <strong>@ViewBag.AttendanceDate</strong></div>
+            <div><span class="meta-label">Course:</span> <strong>@ViewBag.CourseTitle</strong></div>
+            <div><span class="meta-label">Total Students:</span> <strong>@details.Count</strong></div>
+            @if (!string.IsNullOrWhiteSpace(Convert.ToString(ViewBag.TopicCovered)))
+            {
+                <div><span class="meta-label">Topic Covered:</span> @ViewBag.TopicCovered</div>
+            }
+            @if (isFinalized)
+            {
+                <div>
+                    <span class="meta-label">Summary:</span>
+                    <span class="text-success fw-semibold me-2">Present: @ViewBag.PresentCount</span>
+                    <span class="text-danger fw-semibold">Absent: @ViewBag.AbsentCount</span>
+                </div>
+            }
+        </div>
+
+        <table class="table table-bordered att-table mb-4">
+            <thead>
+                <tr>
+                    <th class="text-center" style="width: 40px;">#</th>
+                    <th>Student Name</th>
+                    <th class="text-center">P (Present)</th>
+                    <th class="text-center">A (Absent)</th>
+                    <th class="text-center">L (Late)</th>
+                    <th class="text-center">Leave</th>
+                    @if (isFinalized)
+                    {
+                        <th class="text-center" style="width: 90px;">In Time</th>
+                        <th>Remarks</th>
+                    }
+                </tr>
+            </thead>
+            <tbody>
+                @if (details.Count == 0)
+                {
+                    <tr>
+                        <td colspan="@(isFinalized ? 8 : 6)" class="text-center text-muted py-3">No students found.</td>
+                    </tr>
+                }
+                else
+                {
+                    int sr = 0;
+                    foreach (var item in details)
+                    {
+                        sr++;
+                        bool isP = isFinalized && item.AttendanceStatusID == 1;
+                        bool isA = isFinalized && item.AttendanceStatusID == 2;
+                        bool isL = isFinalized && item.AttendanceStatusID == 3;
+                        bool isLv = isFinalized && item.AttendanceStatusID == 4;
+                        string enrollPart = !string.IsNullOrEmpty(item.StudentEnrollmentNo) ? " | " + item.StudentEnrollmentNo : "";
+
+                        <tr>
+                            <td class="text-center fw-semibold">@sr</td>
+                            <td>
+                                <div class="fw-semibold text-dark">@item.StudentFullName</div>
+                                <div class="text-muted" style="font-size: 11px;">Student ID: @item.StudentID@enrollPart</div>
+                            </td>
+                            <td class="text-center">
+                                <span class="status-opt">
+                                    <span class="chk-box @(isP ? "checked" : "")">@if (isP) { <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="white" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 8.5 6.5 12 13 4.5"></polyline></svg> }</span> P (Present)
+                                </span>
+                            </td>
+                            <td class="text-center">
+                                <span class="status-opt">
+                                    <span class="chk-box @(isA ? "checked" : "")">@if (isA) { <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="white" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 8.5 6.5 12 13 4.5"></polyline></svg> }</span> A (Absent)
+                                </span>
+                            </td>
+                            <td class="text-center">
+                                <span class="status-opt">
+                                    <span class="chk-box @(isL ? "checked" : "")">@if (isL) { <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="white" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 8.5 6.5 12 13 4.5"></polyline></svg> }</span> L (Late)
+                                </span>
+                            </td>
+                            <td class="text-center">
+                                <span class="status-opt">
+                                    <span class="chk-box @(isLv ? "checked" : "")">@if (isLv) { <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="white" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 8.5 6.5 12 13 4.5"></polyline></svg> }</span> Leave
+                                </span>
+                            </td>
+                            @if (isFinalized)
+                            {
+                                <td class="text-center text-nowrap">@(string.IsNullOrEmpty(item.InTime) ? "-" : item.InTime)</td>
+                                <td>@(string.IsNullOrEmpty(item.Remarks) ? "-" : item.Remarks)</td>
+                            }
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+
+        <div class="d-flex justify-content-between pt-4 mt-4 border-top">
+            <div>
+                <div class="fw-semibold">Staff Signature</div>
+            </div>
+            <div class="text-end">
+                <div class="fw-semibold">Authorised Signatory</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        window.onload = function () {
+            setTimeout(function () { window.print(); }, 300);
+        };
+    </script>
+</body>
+</html>

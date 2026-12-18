@@ -1,0 +1,229 @@
+@{
+    ViewBag.Title = "Student Marks View";
+    Layout = "~/Views/bctechadmin/LayoutAdmin.cshtml";
+    var branchList = ViewBag.BranchList as List<SelectListItem> ?? new List<SelectListItem>();
+    var courseList = ViewBag.CourseList as List<SelectListItem> ?? new List<SelectListItem>();
+    int activeBranchId = ViewBag.ActiveBranchId != null ? (int)ViewBag.ActiveBranchId : 0;
+}
+
+<div class="card bg-white border border-white rounded-10 shadow-sm mb-3">
+    <div class="card-header bg-transparent border-bottom py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div class="d-flex align-items-center gap-2">
+            <i class="ri-file-list-2-line text-primary fs-18"></i>
+            <h6 class="mb-0 fw-bold text-dark">Students Marks View</h6>
+        </div>
+    </div>
+
+    <div class="card-body p-3">
+        <!-- Filters -->
+        <div class="p-3 bg-light rounded-3 border mb-3">
+            <div class="row g-2 align-items-end">
+                <div class="col-lg-2 col-md-4 col-6">
+                    <label class="form-label fs-12 fw-semibold text-secondary mb-1">Start Date <span class="text-danger">*</span></label>
+                    <input type="date" id="txtStartDate" class="form-control form-control-sm" style="height: 38px;" value="@ViewBag.StartDate" />
+                </div>
+                <div class="col-lg-2 col-md-4 col-6">
+                    <label class="form-label fs-12 fw-semibold text-secondary mb-1">End Date <span class="text-danger">*</span></label>
+                    <input type="date" id="txtEndDate" class="form-control form-control-sm" style="height: 38px;" value="@ViewBag.EndDate" />
+                </div>
+                <div class="col-lg-3 col-md-4 col-12">
+                    <label class="form-label fs-12 fw-semibold text-secondary mb-1">Select Branch <span class="text-danger">*</span></label>
+                    <select id="ddlBranch" class="form-select form-select-sm" style="height: 38px;">
+                        @foreach (var b in branchList)
+                        {
+                            <option value="@b.Value" @(b.Value == activeBranchId.ToString() ? "selected" : "")>@b.Text</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-lg-3 col-md-8 col-12">
+                    <label class="form-label fs-12 fw-semibold text-secondary mb-1">Select Course <span class="text-danger">*</span></label>
+                    <select id="ddlCourse" class="form-select form-select-sm" style="height: 38px;">
+                        @foreach (var c in courseList)
+                        {
+                            <option value="@c.Value">@c.Text</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-lg-2 col-md-4 col-12 d-grid">
+                    <button type="button" class="btn btn-success text-white fw-semibold text-nowrap d-flex align-items-center justify-content-center" style="height: 38px;" onclick="LoadMarksList('date')">
+                        <i class="ri-check-line me-1"></i> View Record
+                    </button>
+                </div>
+            </div>
+
+            <div class="d-flex align-items-center my-3">
+                <hr class="flex-grow-1 m-0" />
+                <span class="px-3 fs-12 fw-bold text-secondary">OR</span>
+                <hr class="flex-grow-1 m-0" />
+            </div>
+
+            <div class="row g-2 align-items-end justify-content-between">
+                <div class="col-lg-6 col-md-7 col-12">
+                    <div class="d-flex flex-wrap flex-sm-nowrap align-items-end gap-2">
+                        <div class="flex-fill" style="min-width: 180px;">
+                            <label class="form-label fs-12 fw-semibold text-secondary mb-1">Student Enrollment No <span class="text-danger">*</span></label>
+                            <input type="text" id="txtEnrollmentNo" class="form-control form-control-sm" style="height: 38px;" placeholder="Enrollment No" />
+                        </div>
+                        <div class="flex-shrink-0">
+                            <button type="button" class="btn btn-success text-white fw-semibold text-nowrap px-3 d-inline-flex align-items-center justify-content-center" style="height: 38px;" onclick="LoadMarksList('enrollment')">
+                                <i class="ri-check-line me-1"></i> View Record
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-auto d-flex flex-wrap align-items-center gap-2">
+                    <button type="button" class="btn btn-success text-white fw-semibold px-3 d-inline-flex align-items-center justify-content-center" style="height: 38px;" onclick="ExportMarksExcel()">
+                        <i class="ri-file-excel-2-line me-1"></i> Print Excel
+                    </button>
+                    <button type="button" class="btn btn-primary text-white fw-semibold px-3 d-inline-flex align-items-center justify-content-center" style="height: 38px;" onclick="PrintMarksTable()">
+                        <i class="ri-printer-line me-1"></i> Print
+                    </button>
+                    <span class="badge bg-primary-subtle text-primary px-3 py-2 fs-12 fw-semibold rounded-pill" id="lblTotalRecords">Total Records : 0</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Marks Table -->
+        <div class="table-responsive border rounded" style="max-height: 460px; overflow-y: auto;">
+            <table id="tblStudentMarks" class="table table-hover table-bordered align-middle mb-0" style="table-layout: auto; width: 100%; font-size: 13px;">
+                <thead class="table-light sticky-top" style="z-index: 2;">
+                    <tr>
+                        <th class="text-center" style="width: 45px;">#</th>
+                        <th class="text-nowrap">Exam Date</th>
+                        <th class="text-nowrap">Enrollment</th>
+                        <th>Student Name</th>
+                        <th class="text-nowrap">Student Mobile No</th>
+                        <th>Course</th>
+                        <th>Branch</th>
+                        <th class="text-center text-nowrap">Practical Mark</th>
+                        <th class="text-center text-nowrap">Theory Mark</th>
+                    </tr>
+                </thead>
+                <tbody id="tblMarksBody">
+                    <tr>
+                        <td colspan="9" class="text-center text-muted py-4">Loading...</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        $(document).ready(function () {
+            $("#txtEnrollmentNo").on("keydown", function (e) {
+                if (e.key === "Enter") {
+                    e.preventDefault();
+                    LoadMarksList("enrollment");
+                }
+            });
+
+            LoadMarksList("date");
+        });
+
+        function LoadMarksList(mode) {
+            var startDate = $("#txtStartDate").val();
+            var endDate = $("#txtEndDate").val();
+            var branchId = parseInt($("#ddlBranch").val(), 10) || 0;
+            var courseId = parseInt($("#ddlCourse").val(), 10) || 0;
+            var enrollmentNo = $.trim($("#txtEnrollmentNo").val());
+
+            if (mode === "enrollment") {
+                if (!enrollmentNo) {
+                    toastr.warning("Please enter Student Enrollment No.");
+                    $("#txtEnrollmentNo").focus();
+                    return;
+                }
+            } else {
+                enrollmentNo = "";
+                $("#txtEnrollmentNo").val("");
+            }
+
+            $.ajax({
+                type: "GET",
+                url: "/bctechadmin/GetStudentExamResultDisplayList",
+                data: {
+                    mode: mode,
+                    startDate: startDate,
+                    endDate: endDate,
+                    branchId: branchId,
+                    courseId: courseId,
+                    enrollmentNo: enrollmentNo
+                },
+                dataType: "json",
+                beforeSend: function () {
+                    $("#tblMarksBody").html("<tr><td colspan='9' class='text-center py-4'><div class='spinner-border spinner-border-sm text-primary'></div></td></tr>");
+                },
+                success: function (res) {
+                    var data = (res && res.Data) ? res.Data : [];
+                    $("#lblTotalRecords").text("Total Records : " + data.length);
+
+                    if (data.length === 0) {
+                        $("#tblMarksBody").html("<tr><td colspan='9' class='text-center text-muted py-4'>No records found.</td></tr>");
+                        return;
+                    }
+
+                    var html = "";
+                    $.each(data, function (i, r) {
+                        html += "<tr>";
+                        html += "<td class='text-center'>" + (i + 1) + "</td>";
+                        html += "<td class='text-nowrap'>" + (r.ExamDate || "-") + "</td>";
+                        html += "<td class='text-nowrap fw-semibold text-primary'>" + (r.EnrollmentNo || "-") + "</td>";
+                        html += "<td class='fw-semibold text-dark' style='white-space: normal; min-width: 170px;'>" + (r.StudentName || "-") + "</td>";
+                        html += "<td class='text-nowrap'>" + (r.MobileNo || "-") + "</td>";
+                        html += "<td style='white-space: normal; min-width: 170px;'>" + (r.CourseTitle || "-") + "</td>";
+                        html += "<td style='white-space: normal; min-width: 150px;'>" + (r.BranchName || "-") + "</td>";
+                        html += "<td class='text-center fw-semibold text-nowrap'>" + r.PracticalMark + " / " + r.ExamTotalMarks + "</td>";
+                        html += "<td class='text-center fw-semibold text-nowrap'>" + r.TheoryMark + " / " + r.ExamTotalMarks + "</td>";
+                        html += "</tr>";
+                    });
+                    $("#tblMarksBody").html(html);
+                },
+                error: function () {
+                    $("#lblTotalRecords").text("Total Records : 0");
+                    $("#tblMarksBody").html("<tr><td colspan='9' class='text-center text-danger py-4'>Failed to load records.</td></tr>");
+                }
+            });
+        }
+
+        function ExportMarksExcel() {
+            var table = document.getElementById("tblStudentMarks");
+            var clone = table.cloneNode(true);
+            var cells = clone.querySelectorAll("td");
+            for (var i = 0; i < cells.length; i++) {
+                cells[i].setAttribute("style", "mso-number-format:'\\@@';");
+            }
+            var html = "<html xmlns:x='urn:schemas-microsoft-com:office:excel'><head><meta charset='UTF-8'></head><body>" + clone.outerHTML + "</body></html>";
+            var blob = new Blob(["\ufeff" + html], { type: "application/vnd.ms-excel" });
+            var url = URL.createObjectURL(blob);
+            var a = document.createElement("a");
+            a.href = url;
+            a.download = "Student_Marks_View.xls";
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        function PrintMarksTable() {
+            var tableHtml = document.getElementById("tblStudentMarks").outerHTML;
+            var branchText = $("#ddlBranch option:selected").text();
+            var courseText = $("#ddlCourse option:selected").text();
+            var startDate = $("#txtStartDate").val();
+            var endDate = $("#txtEndDate").val();
+
+            var win = window.open("", "_blank");
+            win.document.write("<html><head><title>Students Marks View</title>");
+            win.document.write("<style>body{font-family:Arial,sans-serif;padding:20px;font-size:12px;}h3{margin:0 0 6px 0;}p{margin:0 0 12px 0;color:#555;}table{width:100%;border-collapse:collapse;}th,td{border:1px solid #333;padding:6px 8px;text-align:left;}th{background:#f2f2f2;}</style>");
+            win.document.write("</head><body>");
+            win.document.write("<h3>B.C. Tech - Students Marks Report</h3>");
+            win.document.write("<p>Date: " + startDate + " to " + endDate + " | Branch: " + branchText + " | Course: " + courseText + "</p>");
+            win.document.write(tableHtml);
+            win.document.write("</body></html>");
+            win.document.close();
+            win.focus();
+            win.print();
+        }
+    </script>
+}

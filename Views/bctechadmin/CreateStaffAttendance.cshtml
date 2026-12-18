@@ -1,0 +1,543 @@
+@{
+    ViewBag.Title = ViewData["PageTitle"] ?? "Mark Attendance";
+    Layout = "~/Views/bctechadmin/LayoutAdmin.cshtml";
+}
+
+<input type="hidden" id="hfAttendanceID" value="@ViewBag.AttendanceID" />
+<input type="hidden" id="hfLoggedInBranchID" value="@ViewBag.LoggedInBranchID" />
+<input type="hidden" id="hfLoggedInUserID" value="@ViewBag.LoggedInUserID" />
+<!-- Attendance Details Card -->
+<div class="card bg-white border border-white rounded-10 mb-3">
+    <div class="card-header bg-transparent border-bottom py-2 px-3">
+        <h6 class="mb-0 text-dark fw-bold">Attendance Details</h6>
+    </div>
+    <div class="card-body p-3">
+        <div class="row g-3">
+            <div class="col-md-3">
+                <label class="form-label fs-13 fw-medium mb-1">Branch <span class="text-danger">*</span></label>
+                <select id="ddlBranch" class="form-select select2" disabled>
+                    <option value="">Select Branch</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label fs-13 fw-medium mb-1">Staff <span class="text-danger">*</span></label>
+                <select id="ddlStaff" class="form-select select2">
+                    <option value="">Select Staff</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label fs-13 fw-medium mb-1">Course <span class="text-danger">*</span></label>
+                <select id="ddlCourse" class="form-select select2">
+                    <option value="">Select Course</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label fs-13 fw-medium mb-1">Attendance Date <span class="text-danger">*</span></label>
+                <input type="date" id="txtAttendanceDate" class="form-control" />
+            </div>
+            <div class="col-md-5">
+                <label class="form-label fs-13 fw-medium mb-1">Topic Covered</label>
+                <input type="text" id="txtTopicCovered" class="form-control" maxlength="250" placeholder="Enter topic covered today" />
+            </div>
+            <div class="col-md-5">
+                <label class="form-label fs-13 fw-medium mb-1">Remarks</label>
+                <input type="text" id="txtMasterRemarks" class="form-control" maxlength="500" placeholder="Overall remarks (optional)" />
+            </div>      
+        </div>
+    </div>
+</div>
+
+<!-- Student List Card -->
+<div class="card bg-white border border-white rounded-10 mb-3">
+    <div class="card-header bg-transparent border-bottom py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div class="d-flex align-items-center gap-2">
+            <h6 class="mb-0 text-dark fw-bold">Student List</h6>
+            <span class="badge bg-primary-subtle text-primary px-3 py-1 fs-12 fw-semibold rounded-pill" id="lblTotalStudents">0 Students</span>
+        </div>
+        <div class="flex-grow-1" style="max-width: 340px;">
+            <div class="input-group input-group-sm">
+                <span class="input-group-text bg-light border-end-0"><i class="ri-search-line text-secondary"></i></span>
+                <input type="text" id="txtStudentSearch" class="form-control border-start-0" placeholder="Search Student Name, ID, Enrollment..." oninput="FilterStudentCards()" />
+            </div>
+        </div>
+        <button type="button" class="btn btn-outline-success btn-sm rounded-pill px-3 fw-medium" onclick="MarkAllPresent()">
+            <i class="ri-check-double-line me-1"></i> All Present
+        </button>
+    </div>
+
+    <div class="card-body p-3">
+        <!-- Summary Counters -->
+        <div class="row g-2 mb-3">
+            <div class="col-6 col-md-3">
+                <div class="p-2 px-3 rounded-3 border bg-success-subtle border-success-subtle d-flex justify-content-between align-items-center">
+                    <span class="fs-13 fw-medium text-success">Present</span>
+                    <span class="fw-bold fs-18 text-success" id="lblPresentCount">0</span>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="p-2 px-3 rounded-3 border bg-danger-subtle border-danger-subtle d-flex justify-content-between align-items-center">
+                    <span class="fs-13 fw-medium text-danger">Absent</span>
+                    <span class="fw-bold fs-18 text-danger" id="lblAbsentCount">0</span>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="p-2 px-3 rounded-3 border bg-warning-subtle border-warning-subtle d-flex justify-content-between align-items-center">
+                    <span class="fs-13 fw-medium text-warning">Late</span>
+                    <span class="fw-bold fs-18 text-warning" id="lblLateCount">0</span>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="p-2 px-3 rounded-3 border bg-info-subtle border-info-subtle d-flex justify-content-between align-items-center">
+                    <span class="fs-13 fw-medium text-info">Leave</span>
+                    <span class="fw-bold fs-18 text-info" id="lblLeaveCount">0</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Student Cards -->
+        <div id="divStudentCards" class="d-flex flex-column gap-2">
+            <div class="text-center text-muted py-4 border rounded bg-light">
+                Select Branch, Staff, and Course to load students.
+            </div>
+        </div>
+        <div id="divNoStudentMatch" class="text-center text-muted py-3 border rounded bg-light mt-2" style="display: none;">
+            No matching students found.
+        </div>
+
+        <!-- Bottom Action Buttons -->
+        <div class="d-flex justify-content-end gap-2 mt-3 pt-3 border-top">
+            <a href="/bctechadmin/StaffAttendance" class="btn btn-outline-secondary btn-sm px-3">
+                <i class="ri-arrow-left-line me-1"></i> Back to Attendance List
+            </a>
+            <button type="button" class="btn btn-primary text-white px-4 fw-semibold" id="btnSaveBottom" onclick="SaveAttendance()">
+                <i class="ri-save-line me-1"></i> @(ViewBag.AttendanceID != null && Convert.ToInt32(ViewBag.AttendanceID) > 0 ? "Update Attendance" : "Save Attendance")
+            </button>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        var currentAttendanceStudents = [];
+        var isEditLoading = false;
+
+        $(document).ready(function () {
+            if ($.fn.select2) {
+                $(".select2").select2({
+                    width: "100%",
+                    placeholder: "Select",
+                    allowClear: true
+                });
+            }
+
+            $("#txtAttendanceDate").val(new Date().toISOString().split("T")[0]);
+
+            var editId = parseInt($("#hfAttendanceID").val()) || 0;
+
+            LoadBranchDropdown(function () {
+                if (editId > 0) {
+                    LoadAttendanceForEdit(editId);
+                } else {
+                    var activeBranch = parseInt($("#hfLoggedInBranchID").val()) || 0;
+                    if (activeBranch > 0) {
+                        isEditLoading = true;
+                        $("#ddlBranch").val(activeBranch).trigger("change.select2");
+                        var loggedUser = parseInt($("#hfLoggedInUserID").val()) || 0;
+                        LoadStaffByBranch(activeBranch, loggedUser, function () {
+                            var selectedStaff = parseInt($("#ddlStaff").val()) || 0;
+                            LoadCoursesByStaff(activeBranch, selectedStaff, 0, function () {
+                                isEditLoading = false;
+                            });
+                        });
+                    }
+                }
+            });
+
+            $("#ddlBranch").on("change", function () {
+                if (isEditLoading) return;
+                var branchId = parseInt($(this).val()) || 0;
+                LoadStaffByBranch(branchId, 0, function () {
+                    LoadCoursesByStaff(branchId, 0, 0);
+                });
+                ResetStudentCards("Select Staff and Course to load students.");
+            });
+
+            $("#ddlStaff").on("change", function () {
+                if (isEditLoading) return;
+                var branchId = parseInt($("#ddlBranch").val()) || 0;
+                var staffId = parseInt($(this).val()) || 0;
+                LoadCoursesByStaff(branchId, staffId, 0);
+                ResetStudentCards("Select Course to load students.");
+            });
+
+            $("#ddlCourse").on("change", function () {
+                if (isEditLoading) return;
+                var branchId = parseInt($("#ddlBranch").val()) || 0;
+                var staffId = parseInt($("#ddlStaff").val()) || 0;
+                var courseId = parseInt($(this).val()) || 0;
+                if (branchId > 0 && staffId > 0 && courseId > 0) {
+                    LoadStudentsForAttendance(branchId, staffId, courseId);
+                } else {
+                    ResetStudentCards("Select Branch, Staff, and Course to load students.");
+                }
+            });
+        });
+
+        function LoadBranchDropdown(callback) {
+            $.ajax({
+                type: "POST",
+                url: "/bctechadmin/GetBranchDropdown",
+                contentType: "application/json; charset=utf-8",
+                dataType: "json",
+                data: "{}",
+                success: function (res) {
+                    var list = Array.isArray(res) ? res : (res.Data || []);
+                    var html = "<option value=''>Select Branch</option>";
+                    $.each(list, function (i, item) {
+                        html += "<option value='" + item.BranchID + "'>" + item.BranchName + "</option>";
+                    });
+                    $("#ddlBranch").html(html);
+                    if (typeof callback === "function") callback();
+                }
+            });
+        }
+
+        function LoadStaffByBranch(branchId, selectedStaffId, callback) {
+            if (!branchId || branchId <= 0) {
+                $("#ddlStaff").html("<option value=''>Select Staff</option>").trigger("change.select2");
+                if (typeof callback === "function") callback();
+                return;
+            }
+            $.ajax({
+                type: "POST",
+                url: "/bctechadmin/GetUserDropdownByBranch",
+                contentType: "application/json; charset=utf-8",
+                dataType: "json",
+                data: JSON.stringify({ branchID: branchId }),
+                success: function (res) {
+                    var list = Array.isArray(res) ? res : [];
+                    var html = "<option value=''>Select Staff</option>";
+                    $.each(list, function (i, item) {
+                        html += "<option value='" + item.UserID + "'>" + item.UserName + "</option>";
+                    });
+                    $("#ddlStaff").html(html);
+                    if (selectedStaffId && selectedStaffId > 0) {
+                        $("#ddlStaff").val(selectedStaffId).trigger("change.select2");
+                    } else {
+                        $("#ddlStaff").trigger("change.select2");
+                    }
+                    if (typeof callback === "function") callback();
+                }
+            });
+        }
+
+        function LoadCoursesByStaff(branchId, staffId, selectedCourseId, callback) {
+            if (!branchId || branchId <= 0 || !staffId || staffId <= 0) {
+                $("#ddlCourse").html("<option value=''>Select Course</option>").trigger("change.select2");
+                if (typeof callback === "function") callback();
+                return;
+            }
+            $.ajax({
+                type: "GET",
+                url: "/bctechadmin/GetAttendanceCoursesByStaff",
+                data: { branchID: branchId, staffUserID: staffId },
+                dataType: "json",
+                success: function (res) {
+                    var list = Array.isArray(res) ? res : [];
+                    var html = "<option value=''>Select Course</option>";
+                    $.each(list, function (i, item) {
+                        html += "<option value='" + item.CourseID + "'>" + item.CourseTitle + "</option>";
+                    });
+                    $("#ddlCourse").html(html);
+                    if (selectedCourseId && selectedCourseId > 0) {
+                        $("#ddlCourse").val(selectedCourseId).trigger("change.select2");
+                    } else {
+                        $("#ddlCourse").trigger("change.select2");
+                    }
+                    if (typeof callback === "function") callback();
+                }
+            });
+        }
+
+        function LoadStudentsForAttendance(branchId, staffId, courseId) {
+            $("#divStudentCards").html("<div class='text-center py-4'><div class='spinner-border spinner-border-sm text-primary'></div> Loading students...</div>");
+            $.ajax({
+                type: "GET",
+                url: "/bctechadmin/GetAttendanceStudents",
+                data: { branchID: branchId, staffUserID: staffId, courseID: courseId },
+                dataType: "json",
+                success: function (res) {
+                    var list = Array.isArray(res) ? res : [];
+                    var now = new Date();
+                    var currentTimeStr = String(now.getHours()).padStart(2, '0') + ":" + String(now.getMinutes()).padStart(2, '0');
+                    currentAttendanceStudents = $.map(list, function (s) {
+                        return {
+                            StudentID: s.StudentID,
+                            StudentFullName: s.StudentFullName,
+                            StudentEnrollmentNo: s.StudentEnrollmentNo || "",
+                            AttendanceStatusID: 1,
+                            InTime: currentTimeStr,
+                            Remarks: ""
+                        };
+                    });
+                    RenderStudentCards();
+                },
+                error: function () {
+                    ResetStudentCards("Failed to load students.");
+                }
+            });
+        }
+
+        function LoadAttendanceForEdit(attendanceId) {
+            $.ajax({
+                type: "GET",
+                url: "/bctechadmin/GetAttendanceByID",
+                data: { attendanceID: attendanceId },
+                dataType: "json",
+                success: function (res) {
+                    if (!res || !res.IsSuccess || !res.Master) {
+                        toastr.error("Failed to load attendance record.");
+                        return;
+                    }
+
+                    var m = res.Master;
+                    isEditLoading = true;
+                    $("#txtAttendanceDate").val(m.AttendanceDate);
+                    $("#txtTopicCovered").val(m.TopicCovered);
+                    $("#txtMasterRemarks").val(m.Remarks);                
+
+                    $("#ddlBranch").val(m.BranchID).trigger("change.select2");
+                    LoadStaffByBranch(m.BranchID, m.StaffUserID, function () {
+                        LoadCoursesByStaff(m.BranchID, m.StaffUserID, m.CourseID, function () {
+                            isEditLoading = false;
+                        });
+                    });
+
+                    currentAttendanceStudents = res.Details || [];
+                    RenderStudentCards();
+
+                    if (m.IsFinalized) {
+                        $("input, select, button").not("[href], .btn-outline-secondary, #txtStudentSearch").prop("disabled", true);
+                        $("#btnSaveTop, #btnSaveBottom").hide();
+                        toastr.info("This attendance is finalized and locked for editing.");
+                    }
+                },
+                error: function () {
+                    toastr.error("Error loading attendance record.");
+                }
+            });
+        }
+
+        function ResetStudentCards(msg) {
+            currentAttendanceStudents = [];
+            $("#txtStudentSearch").val("");
+            $("#divNoStudentMatch").hide();
+            $("#divStudentCards").html("<div class='text-center text-muted py-4 border rounded bg-light'>" + (msg || "No students loaded.") + "</div>");
+            UpdateSummaryCounts();
+        }
+
+        function GetStatusBadge(statusId) {
+            switch (parseInt(statusId)) {
+                case 1: return "<span class='badge bg-success-subtle text-success rounded-pill px-3 py-1 fw-semibold'>Present</span>";
+                case 2: return "<span class='badge bg-danger-subtle text-danger rounded-pill px-3 py-1 fw-semibold'>Absent</span>";
+                case 3: return "<span class='badge bg-warning-subtle text-warning rounded-pill px-3 py-1 fw-semibold'>Late</span>";
+                case 4: return "<span class='badge bg-info-subtle text-info rounded-pill px-3 py-1 fw-semibold'>Leave</span>";
+                default: return "<span class='badge bg-secondary-subtle text-secondary rounded-pill px-3 py-1'>-</span>";
+            }
+        }
+
+        function RenderStudentCards() {
+            if (!currentAttendanceStudents || currentAttendanceStudents.length === 0) {
+                ResetStudentCards("No active students found for selected Branch / Staff / Course.");
+                return;
+            }
+
+            var html = "";
+            $.each(currentAttendanceStudents, function (i, st) {
+                var sid = st.StudentID;
+                var statusId = parseInt(st.AttendanceStatusID) || 1;
+                var enrollText = st.StudentEnrollmentNo ? (" | " + st.StudentEnrollmentNo) : "";
+
+                var searchKey = ((st.StudentFullName || "") + " " + sid + " " + (st.StudentEnrollmentNo || "")).toLowerCase().replace(/'/g, "&#39;");
+
+                html += "<div class='card border rounded-3 shadow-none mb-0 student-att-card' data-student-id='" + sid + "' data-search='" + searchKey + "'>";
+                html += "  <div class='card-body p-3'>";
+                html += "    <div class='d-flex justify-content-between align-items-center mb-2'>";
+                html += "      <div>";
+                html += "        <span class='fw-bold text-dark fs-15'>" + (i + 1) + ". " + st.StudentFullName + "</span>";
+                html += "        <span class='text-secondary fs-12 ms-2'>(Student ID: " + sid + enrollText + ")</span>";
+                html += "      </div>";
+                html += "      <div id='badgeStatus_" + sid + "'>" + GetStatusBadge(statusId) + "</div>";
+                html += "    </div>";
+
+                html += "    <div class='row g-2 align-items-center'>";
+                html += "      <div class='col-md-5 d-flex flex-wrap align-items-center gap-3'>";
+                html += "        <div class='form-check mb-0'>";
+                html += "          <input class='form-check-input att-status-radio' type='radio' name='attStatus_" + sid + "' id='rdoP_" + sid + "' value='1' data-sid='" + sid + "' " + (statusId === 1 ? "checked" : "") + " />";
+                html += "          <label class='form-check-label fw-medium' for='rdoP_" + sid + "'>P (Present)</label>";
+                html += "        </div>";
+                html += "        <div class='form-check mb-0'>";
+                html += "          <input class='form-check-input att-status-radio' type='radio' name='attStatus_" + sid + "' id='rdoA_" + sid + "' value='2' data-sid='" + sid + "' " + (statusId === 2 ? "checked" : "") + " />";
+                html += "          <label class='form-check-label fw-medium' for='rdoA_" + sid + "'>A (Absent)</label>";
+                html += "        </div>";
+                html += "        <div class='form-check mb-0'>";
+                html += "          <input class='form-check-input att-status-radio' type='radio' name='attStatus_" + sid + "' id='rdoL_" + sid + "' value='3' data-sid='" + sid + "' " + (statusId === 3 ? "checked" : "") + " />";
+                html += "          <label class='form-check-label fw-medium' for='rdoL_" + sid + "'>L (Late)</label>";
+                html += "        </div>";
+                html += "        <div class='form-check mb-0'>";
+                html += "          <input class='form-check-input att-status-radio' type='radio' name='attStatus_" + sid + "' id='rdoLeave_" + sid + "' value='4' data-sid='" + sid + "' " + (statusId === 4 ? "checked" : "") + " />";
+                html += "          <label class='form-check-label fw-medium' for='rdoLeave_" + sid + "'>Leave</label>";
+                html += "        </div>";
+                html += "      </div>";
+
+                html += "      <div class='col-md-2 d-flex align-items-center gap-2'>";
+                html += "        <span class='text-secondary fs-12 text-nowrap'>In Time:</span>";
+                html += "        <input type='time' class='form-control form-control-sm att-intime' data-sid='" + sid + "' value='" + (st.InTime || "") + "' />";
+                html += "      </div>";
+
+                html += "      <div class='col-md-5'>";
+                html += "        <input type='text' class='form-control form-control-sm rounded-pill px-3 att-remark' data-sid='" + sid + "' value='" + (st.Remarks || "").replace(/'/g, "&#39;") + "' placeholder='Remarks (optional)' />";
+                html += "      </div>";
+                html += "    </div>";
+                html += "  </div>";
+                html += "</div>";
+            });
+
+            $("#divStudentCards").html(html);
+            FilterStudentCards();
+            UpdateSummaryCounts();
+        }
+
+        function FilterStudentCards() {
+            var q = ($("#txtStudentSearch").val() || "").trim().toLowerCase();
+            var $cards = $("#divStudentCards .student-att-card");
+            if ($cards.length === 0) {
+                $("#divNoStudentMatch").hide();
+                return;
+            }
+            var visibleCount = 0;
+            $cards.each(function () {
+                var text = ($(this).attr("data-search") || "").toLowerCase();
+                var match = q === "" || text.indexOf(q) !== -1;
+                $(this).toggle(match);
+                if (match) visibleCount++;
+            });
+            $("#divNoStudentMatch").toggle(visibleCount === 0);
+        }
+
+        $(document).on("change", ".att-status-radio", function () {
+            var sid = parseInt($(this).data("sid"));
+            var statusId = parseInt($(this).val());
+            var item = currentAttendanceStudents.find(x => x.StudentID == sid);
+            if (item) item.AttendanceStatusID = statusId;
+            $("#badgeStatus_" + sid).html(GetStatusBadge(statusId));
+            UpdateSummaryCounts();
+        });
+
+        $(document).on("input change", ".att-remark", function () {
+            var sid = parseInt($(this).data("sid"));
+            var item = currentAttendanceStudents.find(x => x.StudentID == sid);
+            if (item) item.Remarks = $(this).val();
+        });
+
+        $(document).on("change", ".att-intime", function () {
+            var sid = parseInt($(this).data("sid"));
+            var item = currentAttendanceStudents.find(x => x.StudentID == sid);
+            if (item) item.InTime = $(this).val();
+        });
+
+        function MarkAllPresent() {
+            $.each(currentAttendanceStudents, function (i, st) {
+                st.AttendanceStatusID = 1;
+                $("#rdoP_" + st.StudentID).prop("checked", true);
+                $("#badgeStatus_" + st.StudentID).html(GetStatusBadge(1));
+            });
+            UpdateSummaryCounts();
+        }
+
+        function UpdateSummaryCounts() {
+            var total = currentAttendanceStudents.length;
+            var p = 0, a = 0, l = 0, lv = 0;
+            $.each(currentAttendanceStudents, function (i, st) {
+                var s = parseInt(st.AttendanceStatusID) || 1;
+                if (s === 1) p++;
+                else if (s === 2) a++;
+                else if (s === 3) l++;
+                else if (s === 4) lv++;
+            });
+            $("#lblTotalStudents").text(total + " Student" + (total === 1 ? "" : "s"));
+            $("#lblPresentCount").text(p);
+            $("#lblAbsentCount").text(a);
+            $("#lblLateCount").text(l);
+            $("#lblLeaveCount").text(lv);
+        }
+
+        function SaveAttendance() {
+            var attendanceId = parseInt($("#hfAttendanceID").val()) || 0;
+            var branchId = parseInt($("#ddlBranch").val()) || 0;
+            var staffId = parseInt($("#ddlStaff").val()) || 0;
+            var courseId = parseInt($("#ddlCourse").val()) || 0;
+            var attDate = $("#txtAttendanceDate").val();
+
+            if (branchId <= 0) { toastr.warning("Please select Branch."); return; }
+            if (staffId <= 0) { toastr.warning("Please select Staff."); return; }
+            if (courseId <= 0) { toastr.warning("Please select Course."); return; }
+            if (!attDate) { toastr.warning("Please select Attendance Date."); return; }
+            if (!currentAttendanceStudents || currentAttendanceStudents.length === 0) {
+                toastr.warning("No students loaded for attendance.");
+                return;
+            }
+
+            var payload = {
+                AttendanceID: attendanceId,
+                BranchID: branchId,
+                StaffUserID: staffId,
+                CourseID: courseId,
+                AttendanceDate: attDate,
+                TopicCovered: $("#txtTopicCovered").val().trim(),
+                Remarks: $("#txtMasterRemarks").val().trim(),
+                IsFinalized: 0,
+                Details: $.map(currentAttendanceStudents, function (st) {
+                    return {
+                        StudentID: st.StudentID,
+                        AttendanceStatusID: parseInt(st.AttendanceStatusID) || 1,
+                        InTime: st.InTime || "",
+                        Remarks: st.Remarks || ""
+                    };
+                })
+            };
+
+            $.ajax({
+                type: "POST",
+                url: "/bctechadmin/SaveStaffAttendance",
+                contentType: "application/json; charset=utf-8",
+                dataType: "json",
+                data: JSON.stringify(payload),
+                beforeSend: function () {
+                    $("#btnSaveTop, #btnSaveBottom").prop("disabled", true);
+                },
+                complete: function () {
+                    $("#btnSaveTop, #btnSaveBottom").prop("disabled", false);
+                },
+                success: function (res) {
+                    if (res && res.IsSuccess) {
+                        Swal.fire({
+                            icon: "success",
+                            title: "Success",
+                            text: res.Message,
+                            timer: 1400,
+                            showConfirmButton: false
+                        }).then(function () {
+                            window.location.href = "/bctechadmin/StaffAttendance";
+                        });
+                    } else {
+                        Swal.fire({ icon: "error", title: "Error", text: (res && res.Message) ? res.Message : "Failed to save attendance." });
+                    }
+                },
+                error: function () {
+                    Swal.fire({ icon: "error", title: "Server Error", text: "An unexpected error occurred." });
+                }
+            });
+        }
+    </script>
+}

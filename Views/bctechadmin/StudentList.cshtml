@@ -41,7 +41,7 @@
             <thead class="bg-light">
                 <tr class="text-secondary fs-13">
                     <!-- Increased width slightly to fit 4 action icons cleanly -->
-                    <th width="135" class="text-center">Action</th>
+                    <th width="160" class="text-center">Action</th>
                     <th width="40" class="text-center">SR</th>
                     <th style="min-width: 175px;">Enrollment No</th>
                     <th>Student Name</th>
@@ -178,7 +178,8 @@
                             html += "<a href='/bctechadmin/CreateStudentAdmission?id=" + (item.ViewEncryptedID || recordId) + "&mode=V' class='me-2' title='View'><i class='ri-eye-line text-info fs-16'></i></a>";
                             html += "<a href='/bctechadmin/CreateStudentAdmission?id=" + (item.EditEncryptedID || recordId) + "' class='me-2' title='Edit'><i class='ri-edit-box-line text-primary fs-16'></i></a>";
                             html += "<a href='javascript:void(0)' onclick='OpenMoveBranchModal(\"" + recordId + "\", \"" + safeName + "\", \"" + safeBranch + "\")' class='me-2' title='Move Branch'><i class='ri-arrow-left-right-line text-warning fs-16'></i></a>";
-                            html += "<a href='javascript:void(0)' onclick='DeleteStudent(\"" + recordId + "\")' title='Delete'><i class='ri-delete-bin-line text-danger fs-16'></i></a>";
+                            html += "<a href='javascript:void(0)' onclick='DeleteStudent(\"" + recordId + "\")' class='me-2' title='Delete'><i class='ri-delete-bin-line text-danger fs-16'></i></a>";
+                            html += "<a href='/bctechadmin/StudentDetails?id=" + encodeURIComponent(item.ViewEncryptedID || recordId) + "' title='Student Details'><i class='ri-profile-line text-success fs-16'></i></a>";
                             html += "</td>";
 
                             html += "<td class='text-center fw-bold text-muted fs-13'>" + srNo + "</td>";
